@@ -1,0 +1,449 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import cors from "cors";
+import express, { type NextFunction, type Request, type Response } from "express";
+import type { ProposalAction, RelationType, Role } from "../shared/types.js";
+import { SseHub } from "./sse.js";
+import { FamilyStore, StoreError } from "./store.js";
+
+function extractToken(req: Request): string | undefined {
+  const auth = req.headers.authorization;
+  if (auth && auth.startsWith("Bearer ")) {
+    return auth.slice(7).trim();
+  }
+  const queryToken = req.query.token;
+  if (typeof queryToken === "string" && queryToken.trim()) {
+    return queryToken.trim();
+  }
+  return undefined;
+}
+
+export function createApp(options?: { storePath?: string }) {
+  const app = express();
+  const store = new FamilyStore(options?.storePath);
+  const sse = new SseHub();
+
+  app.use(cors());
+  app.use(express.json({ limit: "2mb" }));
+
+  const broadcastState = (familyCode: string, event: string) => {
+    const family = store.getFamilyRecord(familyCode);
+    const state = store.toPublicState(family, sse.getPresence(family.code));
+    sse.broadcast(family.code, event, state);
+  };
+
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true, app: "Family Tree · Samaj", timestamp: new Date().toISOString() });
+  });
+
+  // Create a brand-new family tree
+  app.post("/api/families", (req, res, next) => {
+    try {
+      const { session, family } = store.createFamily(req.body);
+      res.status(201).json({
+        session,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Join an existing family tree by Family Code
+  app.post("/api/families/join", (req, res, next) => {
+    try {
+      const { session, family } = store.joinFamily(req.body);
+      res.json({
+        session,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Get full family state
+  app.get("/api/families/:code", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      res.json({
+        user,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Update family settings (Master only)
+  app.patch("/api/families/:code/settings", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      store.updateSettings(family, user, req.body);
+      broadcastState(family.code, "tree_updated");
+      res.json({ state: store.toPublicState(family, sse.getPresence(family.code)) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Add a member (direct if permitted, else submits approval proposal)
+  app.post("/api/families/:code/members", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const { member, linkToMemberId, relationType, forceProposal } = req.body;
+      if (!member?.fullName?.trim()) {
+        throw new StoreError("Member full name is required.", 400);
+      }
+
+      const linkedTarget = linkToMemberId
+        ? family.members.find((m) => m.id === linkToMemberId)
+        : undefined;
+      const summary = linkedTarget && relationType
+        ? `Add ${member.fullName.trim()} as ${relationType} of ${linkedTarget.fullName}`
+        : `Add family member ${member.fullName.trim()}`;
+
+      const action: ProposalAction = {
+        type: "create_member",
+        payload: {
+          member: {
+            fullName: member.fullName.trim(),
+            gujaratiName: member.gujaratiName?.trim() || undefined,
+            nickname: member.nickname?.trim() || undefined,
+            gender: member.gender,
+            birthDate: member.birthDate?.trim() || undefined,
+            birthPlace: member.birthPlace?.trim() || undefined,
+            currentCity: member.currentCity?.trim() || undefined,
+            deathYear: member.deathYear?.trim() || undefined,
+            bio: member.bio?.trim() || undefined,
+            generation: Number(member.generation) || 1,
+            avatarColor: member.avatarColor || "#D4942A",
+            parentIds: Array.isArray(member.parentIds) ? member.parentIds : [],
+            spouseIds: Array.isArray(member.spouseIds) ? member.spouseIds : []
+          },
+          linkToMemberId,
+          relationType
+        }
+      };
+
+      const result = store.executeOrPropose(family, user, action, summary, Boolean(forceProposal));
+      broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
+      res.status(result.applied ? 201 : 202).json({
+        ...result,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Update member profile
+  app.patch("/api/families/:code/members/:memberId", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const target = family.members.find((m) => m.id === req.params.memberId);
+      if (!target) {
+        throw new StoreError("Member not found.", 404);
+      }
+
+      const { patch, forceProposal } = req.body.patch ? req.body : { patch: req.body, forceProposal: false };
+      const summary = `Update profile of ${target.fullName}`;
+      const action: ProposalAction = {
+        type: "update_member",
+        payload: { memberId: target.id, patch }
+      };
+
+      const result = store.executeOrPropose(family, user, action, summary, Boolean(forceProposal));
+      broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
+      res.status(result.applied ? 200 : 202).json({
+        ...result,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Delete member
+  app.delete("/api/families/:code/members/:memberId", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const target = family.members.find((m) => m.id === req.params.memberId);
+      if (!target) {
+        throw new StoreError("Member not found.", 404);
+      }
+
+      const action: ProposalAction = {
+        type: "delete_member",
+        payload: { memberId: target.id }
+      };
+      const result = store.executeOrPropose(family, user, action, `Remove ${target.fullName} from tree`);
+      broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
+      res.status(result.applied ? 200 : 202).json({
+        ...result,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Link relationship
+  app.post("/api/families/:code/relations", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const { sourceMemberId, targetMemberId, relationType, forceProposal } = req.body as {
+        sourceMemberId: string;
+        targetMemberId: string;
+        relationType: RelationType;
+        forceProposal?: boolean;
+      };
+      const source = family.members.find((m) => m.id === sourceMemberId);
+      const target = family.members.find((m) => m.id === targetMemberId);
+      if (!source || !target) {
+        throw new StoreError("Both family members must exist to link them.", 404);
+      }
+      if (source.id === target.id) {
+        throw new StoreError("Cannot link a member to themselves.", 400);
+      }
+
+      const action: ProposalAction = {
+        type: "link_relation",
+        payload: { sourceMemberId, targetMemberId, relationType }
+      };
+      const summary = `Link ${source.fullName} as ${relationType} of ${target.fullName}`;
+      const result = store.executeOrPropose(family, user, action, summary, Boolean(forceProposal));
+      broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
+      res.status(result.applied ? 200 : 202).json({
+        ...result,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Unlink relationship
+  app.delete("/api/families/:code/relations", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const { sourceMemberId, targetMemberId, relationType } = req.body as {
+        sourceMemberId: string;
+        targetMemberId: string;
+        relationType: RelationType;
+      };
+      const source = family.members.find((m) => m.id === sourceMemberId);
+      const target = family.members.find((m) => m.id === targetMemberId);
+      if (!source || !target) {
+        throw new StoreError("Both family members must exist.", 404);
+      }
+
+      const action: ProposalAction = {
+        type: "unlink_relation",
+        payload: { sourceMemberId, targetMemberId, relationType }
+      };
+      const summary = `Unlink ${relationType} relation between ${source.fullName} and ${target.fullName}`;
+      const result = store.executeOrPropose(family, user, action, summary);
+      broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
+      res.status(result.applied ? 200 : 202).json({
+        ...result,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Claim a node as personal profile
+  app.post("/api/families/:code/members/:memberId/claim", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const updatedUser = store.claimProfile(family, user, req.params.memberId);
+      broadcastState(family.code, "tree_updated");
+      res.json({
+        user: updatedUser,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Update member role (Master only)
+  app.patch("/api/families/:code/users/:userId/role", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const { role } = req.body as { role: Role };
+      if (!["master", "editor", "member"].includes(role)) {
+        throw new StoreError("Invalid role.", 400);
+      }
+      const updated = store.updateUserRole(family, user, req.params.userId, role);
+      broadcastState(family.code, "tree_updated");
+      res.json({
+        updatedUser: updated,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Explicit proposal submission
+  app.post("/api/families/:code/proposals", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const { action, summary } = req.body as { action: ProposalAction; summary: string };
+      if (!action || !summary) {
+        throw new StoreError("Proposal action and summary are required.", 400);
+      }
+      const result = store.executeOrPropose(family, user, action, summary, true);
+      broadcastState(family.code, "proposal_updated");
+      res.status(202).json({
+        ...result,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Approve proposal (Master only)
+  app.post("/api/families/:code/proposals/:proposalId/approve", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const { proposal, version } = store.approveProposal(
+        family,
+        user,
+        req.params.proposalId,
+        req.body?.reviewNote
+      );
+      broadcastState(family.code, "tree_updated");
+      res.json({
+        proposal,
+        version,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Reject proposal (Master only)
+  app.post("/api/families/:code/proposals/:proposalId/reject", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const proposal = store.rejectProposal(
+        family,
+        user,
+        req.params.proposalId,
+        req.body?.reviewNote
+      );
+      broadcastState(family.code, "proposal_updated");
+      res.json({
+        proposal,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Version history
+  app.get("/api/families/:code/versions", (req, res, next) => {
+    try {
+      const { family } = store.authenticate(extractToken(req), req.params.code);
+      res.json({ versions: family.versions });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Restore version (Master only)
+  app.post("/api/families/:code/versions/:versionId/restore", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const version = store.restoreVersion(family, user, req.params.versionId);
+      broadcastState(family.code, "version_updated");
+      res.json({
+        version,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Presence heartbeat/update
+  app.post("/api/families/:code/presence", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      sse.updatePresence(family.code, user.id, {
+        activeView: req.body?.activeView,
+        selectedMemberId: req.body?.selectedMemberId
+      });
+      res.json({ presence: sse.getPresence(family.code) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Real-time Server-Sent Events stream
+  app.get("/api/families/:code/events", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.flushHeaders();
+
+      const clientId = crypto.randomBytes(8).toString("hex");
+      const activeView = req.query.view === "2d" ? "2d" : "3d";
+
+      sse.addClient({
+        id: clientId,
+        familyCode: family.code,
+        userId: user.id,
+        displayName: user.displayName,
+        role: user.role,
+        activeView,
+        res
+      });
+
+      // Send initial snapshot
+      res.write(
+        `event: connected\ndata: ${JSON.stringify({
+          clientId,
+          presence: sse.getPresence(family.code)
+        })}\n\n`
+      );
+
+      req.on("close", () => {
+        sse.removeClient(clientId);
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Serve built frontend in production
+  const distDir = path.resolve(process.cwd(), "dist");
+  if (process.env.NODE_ENV === "production" && fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get(/^(?!\/api).*/, (_req, res) => {
+      res.sendFile(path.join(distDir, "index.html"));
+    });
+  }
+
+  // Error handler
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof StoreError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    const message = err instanceof Error ? err.message : "Internal server error";
+    res.status(500).json({ error: message });
+  });
+
+  return { app, store, sse };
+}

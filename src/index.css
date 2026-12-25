@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --haveli-bg: #140d19;
+    --haveli-surface: #1f1426;
+    --haveli-elevated: #2a1b33;
+    --gold-primary: #d4942a;
+    --gold-bright: #f0b94b;
+    --gold-soft: #e6c687;
+    --sindoor: #9e2a2b;
+    --sindoor-bright: #c53b3c;
+    --peacock: #1f6e6c;
+    --parchment: #faf3e6;
+    --parchment-deep: #efe1c6;
+    --henna: #3b2314;
+  }
+
+  body {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--haveli-bg);
+    color: var(--parchment);
+    overflow-x: hidden;
+  }
+}
+
+.font-heritage {
+  font-family: "Cinzel", "Cormorant Garamond", Georgia, serif;
+}
+
+.font-serif-editorial {
+  font-family: "Cormorant Garamond", Georgia, serif;
+}
+
+.font-gujarati {
+  font-family: "Noto Serif Gujarati", serif;
+}
+
+/* Subtle Patola / Haveli lattice background */
+.haveli-pattern {
+  background-color: #140d19;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(212, 148, 42, 0.14), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(158, 42, 43, 0.15), transparent 48%),
+    radial-gradient(circle at 50% 50%, rgba(31, 110, 108, 0.08), transparent 60%),
+    linear-gradient(rgba(212, 148, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(212, 148, 42, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+}
+
+.parchment-card {
+  background: linear-gradient(160deg, #fcf7ed 0%, #f5e8cf 100%);
+  color: #3b2314;
+  border: 1.5px solid rgba(212, 148, 42, 0.7);
+  box-shadow:
+    0 12px 32px rgba(9, 4, 14, 0.45),
+    inset 0 0 0 3px rgba(212, 148, 42, 0.14);
+}
+
+.gold-hairline {
+  border-color: rgba(212, 148, 42, 0.32);
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(20, 13, 25, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 148, 42, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(240, 185, 75, 0.6);
+}

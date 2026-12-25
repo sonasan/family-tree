@@ -1,0 +1,65 @@
+# Family Tree · Samaj (સમાજ)
+
+An interactive **3D & 2D multiplayer Gujarati heritage family tree** with **Kula Pramukh approvals**, **Google-Doc-style role access**, **personal profiles**, **birthplace (*Gam*) & kinship tracing**, and **full version control with one-click rollback**.
+
+---
+
+## Highlights
+
+- **Interactive 3D & 2D Views:**
+  - **3D Heritage View (Three.js):** Orbitable WebGL scene with golden generation strata rings, glowing Bezier lineage paths, sindoor-crimson marriage connectors with golden knots, high-DPI parchment medallion cards, ambient marigold gold dust particles, hover tooltips, and smooth click-to-focus camera animation (plus a clean 2D fallback if WebGL is unavailable).
+  - **2D Heritage View:** Smooth drag-pan, zoom, and Fit-to-View hierarchical SVG/HTML tree with Gujarati parchment cards, generation bands, and highlighted kinship paths.
+- **Old Gujarati Cultural Theme & Roles:**
+  - Patola silk & sandstone haveli palette (marigold gold `#D4942A`, sindoor crimson `#9E2A2B`, royal velvet indigo `#140D19`, warm parchment `#FAF3E6`, peacock teal `#1F6E6C`) with `Cinzel`, `Cormorant Garamond`, `Plus Jakarta Sans`, and `Noto Serif Gujarati` (`સમાજ`).
+  - **Kula Pramukh** (`કુળ પ્રમુખ` · *Family Master*): Full stewardship—approves/rejects proposals, manages member roles, toggles strict approval mode, and restores any previous version.
+  - **Vansha Lekhak** (`વંશ લેખક` · *Editor*): Can add and link family members directly, or submit through the approval queue when Strict Approval Mode is enabled.
+  - **Sadasya** (`સદસ્ય` · *Member · Read-Only*): Explore 2D & 3D views, claim and update their own personal profile, and submit relative additions/edits for Kula Pramukh approval.
+- **Real-Time Multiplayer & Version Control:**
+  - Live updates and active viewer/editor presence across browser tabs via **Server-Sent Events (SSE)**.
+  - Every direct or approved mutation creates an immutable version snapshot (`v1`, `v2`, ...) with author, timestamp, summary, diff pills (`+Added`, `~Modified`, `-Removed`), and safe non-destructive rollback.
+- **Family-Code Login & Create New Tree:**
+  - Join an existing family via **Family Code** or create your own private family tree with custom Family Code, Ancestral *Gam*, Master PIN, and Editor PIN.
+
+---
+
+## Quick Start (Local)
+
+```bash
+npm install
+npm run dev
+```
+
+- **Frontend (Vite):** http://localhost:5173
+- **API Server (Express):** http://localhost:4000 (proxied automatically via `/api`)
+
+### Demo Family Code (Pre-Seeded Sample Tree)
+
+On first boot, the server seeds a 4-generation sample Gujarati family (**Desai–Patel Parivar**, spanning Anand, Ahmedabad, Surat, Vadodara, Mumbai, London, and Edison) so you can test every role immediately:
+
+| Role | Gujarati Title | Demo Name | Family Code | PIN |
+| --- | --- | --- | --- | --- |
+| Family Master | **Kula Pramukh** | Harishbhai Patel | `SAMAJ-1947` | `1947` |
+| Editor | **Vansha Lekhak** | Priya Patel | `SAMAJ-1947` | `2026` |
+| Member (Read-Only + Suggestions) | **Sadasya** | Aarav Patel | `SAMAJ-1947` | *(none)* |
+
+> **Multiplayer test tip:** Open two browser tabs—sign into `SAMAJ-1947` as **Kula Pramukh** in one tab and **Sadasya** in the other to watch live presence, proposal approvals, and version rollbacks sync in real time.
+
+---
+
+## Scripts
+
+```bash
+npm run dev        # Start Express API + Vite frontend together
+npm test           # Run Vitest unit & API integration tests
+npm run build      # Typecheck + build server (dist-server/) & frontend (dist/)
+npm start          # Serve production build (API + static frontend)
+```
+
+---
+
+## Architecture & Deployment Notes
+
+- `shared/` — Shared TypeScript domain types, 2D/3D genealogy layout engine, BFS kinship path finder (with Gujarati kinship labels), and immutable mutation/diff reducer.
+- `server/` — Express 5 + TypeScript REST API, SSE multiplayer presence/sync hub, and atomic JSON file persistence (`server/data/store.json`, gitignored).
+- `src/` — React 19 + Vite + Tailwind CSS v4 + Three.js frontend.
+- **Cloud Deployment:** Ready for **Render**, **Railway**, or **Fly.io** (`npm run build` then `npm start`, honoring `process.env.PORT`). For multi-instance cloud hosting, `server/store.ts` can be backed by Postgres/Supabase by swapping its load/persist layer.
