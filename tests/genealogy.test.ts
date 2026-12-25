@@ -10,18 +10,19 @@ import { createSeedFamily } from "../server/seed.js";
 describe("Genealogy Layout & Kinship Engine", () => {
   const seed = createSeedFamily();
 
-  it("computes deterministic 2D and 3D layout for all generations and edges", () => {
+  it("computes deterministic bottom-to-top Tree of Life 2D and 3D layout for all generations and edges", () => {
     const layout = computeTreeLayout(seed.members);
     expect(layout.nodes).toHaveLength(seed.members.length);
     expect(layout.generations).toEqual([1, 2, 3, 4]);
     expect(layout.parentChildEdges.length).toBeGreaterThan(10);
     expect(layout.spouseEdges.length).toBe(6);
 
-    // Eldest generation sits higher in 3D (y3d) and above in 2D (smaller y2d)
+    // Tree of Life grows upward: eldest generation anchors at lower trunk crown,
+    // younger generations rise into the upper canopy (smaller y2d, larger y3d)
     const govind = layout.nodeMap["m_govind"];
     const aarav = layout.nodeMap["m_aarav"];
-    expect(govind.y2d).toBeLessThan(aarav.y2d);
-    expect(govind.y3d).toBeGreaterThan(aarav.y3d);
+    expect(govind.y2d).toBeGreaterThan(aarav.y2d);
+    expect(govind.y3d).toBeLessThan(aarav.y3d);
 
     // Spouses are placed side-by-side in the same generation
     const shanta = layout.nodeMap["m_shanta"];

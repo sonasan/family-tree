@@ -223,6 +223,7 @@ export function App() {
             claimedMemberId={currentUser.claimedMemberId}
             highlightedIds={highlightedSet}
             matchingIds={matchingIds}
+            drawerOpen={Boolean(selectedMember || activeDrawer !== "none")}
             onSelectMember={(id) => {
               setActiveDrawer("none");
               setSelectedMemberId(id);

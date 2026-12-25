@@ -69,9 +69,9 @@ export function getSiblingsOf(members: MemberNode[], memberId: string): MemberNo
 }
 
 /**
- * Computes deterministic 2D and 3D coordinates for the family tree.
- * Groups nodes by generation, pairs spouses side-by-side, and orders each
- * generation by parent centroid so lineage edges stay clean and untangled.
+ * Computes deterministic 2D and 3D coordinates for the living Tree of Life.
+ * Ancestors (Gen 1) anchor at the lower trunk crown and younger generations grow
+ * upward and fan outward into a wide, arched canopy.
  */
 export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
   if (members.length === 0) {
@@ -87,15 +87,15 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
 
   const byId = new Map(members.map((m) => [m.id, m]));
   const generations = Array.from(new Set(members.map((m) => m.generation))).sort((a, b) => a - b);
+  const totalGens = generations.length;
 
-  // Track placed x2d positions per member so child generations align under parents
+  // Track placed x2d positions per member so upper boughs align cleanly above parents
   const placedX = new Map<string, number>();
   const layoutNodes: LayoutNode[] = [];
   const nodeMap: Record<string, LayoutNode> = {};
 
   generations.forEach((gen, genIdx) => {
     const genMembers = members.filter((m) => m.generation === gen);
-    // Group spouses in the same generation into couple units
     const visited = new Set<string>();
     const units: MemberNode[][] = [];
 
@@ -113,7 +113,6 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
       units.push(unit);
     }
 
-    // Sort units by average parent X (if parents were already placed), falling back to birthDate/name
     const unitAnchor = (unit: MemberNode[]): number => {
       const parentXs: number[] = [];
       for (const m of unit) {
@@ -142,19 +141,21 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
       return a[0].fullName.localeCompare(b[0].fullName);
     });
 
-    // Compute total width for centering
+    // Wider organic spread in upper canopy tiers
+    const tierSpreadBoost = genIdx === 0 ? 1.0 : 1.0 + Math.min(genIdx, 3) * 0.08;
+    const cardSpacing = Math.round(CARD_SPACING_X * tierSpreadBoost);
     const unitWidths = units.map((u) =>
-      u.length === 1 ? CARD_SPACING_X : SPOUSE_SPACING_X * (u.length - 1) + CARD_SPACING_X
+      u.length === 1 ? cardSpacing : SPOUSE_SPACING_X * (u.length - 1) + cardSpacing
     );
     const totalWidth = unitWidths.reduce((sum, w) => sum + w, 0);
     let cursorX = -totalWidth / 2;
-    const y2d = genIdx * GEN_SPACING_Y;
 
-    // 3D tier elevation: eldest generation at the top crown, descending downward
-    const midGen = (generations.length - 1) / 2;
-    const y3d = (midGen - genIdx) * 4.4;
+    // 2D grows UPWARD: eldest generation sits at bottom (largest y2d), youngest at top (y2d = 0)
+    const y2d = (totalGens - 1 - genIdx) * GEN_SPACING_Y;
 
-    // Total count in generation for gentle 3D arc
+    // 3D grows UPWARD from trunk crown (-1.2) into the blooming canopy (+10+)
+    const baseY3d = -1.2 + genIdx * 3.85;
+
     const flatMembers: MemberNode[] = [];
     const memberXs: number[] = [];
 
@@ -174,17 +175,24 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
       cursorX += w;
     });
 
-    // Scale 2D X to 3D amphitheater arc so every generation fans out with rich depth
     const maxAbsX = Math.max(1, ...memberXs.map((x) => Math.abs(x)));
-    const arcRadius = 3.2 + genIdx * 2.2;
+    // Organic 3D crown arch: wider radial depth in upper generations
+    const crownRadius = 1.6 + genIdx * 1.9;
 
     flatMembers.forEach((member, idx) => {
       const x2d = memberXs[idx];
       placedX.set(member.id, x2d);
 
-      const x3d = x2d * 0.018;
+      const x3d = x2d * 0.0175;
       const norm = x2d / (maxAbsX + 260);
-      const z3d = Math.cos(norm * Math.PI * 0.65) * arcRadius - arcRadius * 0.45 + (genIdx % 2 === 0 ? 0.6 : -0.6);
+      // Slight dome lift in the center of upper tiers like a real Banyan crown
+      const domeLift = genIdx > 0 ? Math.cos(norm * Math.PI * 0.5) * 0.85 : 0;
+      const y3d = baseY3d + domeLift;
+      // Gentle amphitheater arc curving subtly forward at the edges so every card is clear
+      const z3d =
+        Math.cos(norm * Math.PI * 0.72) * crownRadius -
+        crownRadius * 0.55 +
+        (genIdx % 2 === 0 ? 0.35 : -0.35);
 
       const node: LayoutNode = {
         member,
@@ -233,10 +241,11 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
 
   const xs = layoutNodes.map((n) => n.x2d);
   const ys = layoutNodes.map((n) => n.y2d);
-  const minX = Math.min(...xs) - 160;
-  const maxX = Math.max(...xs) + 160;
-  const minY = Math.min(...ys) - 110;
-  const maxY = Math.max(...ys) + 140;
+  // Generous padding for illustrated canopy foliage at top/sides and trunk + roots at bottom
+  const minX = Math.min(...xs) - 240;
+  const maxX = Math.max(...xs) + 240;
+  const minY = Math.min(...ys) - 200;
+  const maxY = Math.max(...ys) + 320;
 
   return {
     nodes: layoutNodes,

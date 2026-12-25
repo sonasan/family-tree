@@ -15,25 +15,162 @@ interface TreeView3DProps {
   onSwitchTo2D: () => void;
 }
 
-function createHeritageCardTexture(
+/** Deterministic PRNG so roots, twigs, and canopy foliage never flicker on re-render */
+function createSeededRandom(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/** Procedural warm teak / sacred Banyan bark texture */
+function createBarkTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d")!;
+
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, "#3A2114");
+  grad.addColorStop(0.35, "#53311E");
+  grad.addColorStop(0.65, "#422516");
+  grad.addColorStop(1, "#3A2114");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 512);
+
+  const rand = createSeededRandom(1947);
+  // Vertical organic bark ridges & fissures
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * 256;
+    const y = rand() * 512;
+    const h = 40 + rand() * 140;
+    const w = 1.5 + rand() * 4;
+    ctx.fillStyle = rand() > 0.45 ? "rgba(24, 12, 6, 0.45)" : "rgba(128, 82, 46, 0.25)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, h * 0.5, (rand() - 0.5) * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Subtle warm amber & moss flecks
+  for (let i = 0; i < 36; i++) {
+    const x = rand() * 256;
+    const y = rand() * 512;
+    ctx.fillStyle = rand() > 0.5 ? "rgba(212, 148, 42, 0.12)" : "rgba(62, 108, 66, 0.14)";
+    ctx.beginPath();
+    ctx.arc(x, y, 4 + rand() * 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Builds a smooth, genuinely tapered 3D wooden tube along any 3D curve */
+function createTaperedBranchGeometry(
+  curve: THREE.Curve<THREE.Vector3>,
+  tubularSegments: number,
+  radiusStart: number,
+  radiusEnd: number,
+  radialSegments = 10
+): THREE.BufferGeometry {
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const P = new THREE.Vector3();
+  const N = new THREE.Vector3();
+
+  for (let i = 0; i <= tubularSegments; i++) {
+    const t = i / tubularSegments;
+    curve.getPointAt(t, P);
+    // Smooth botanical taper with subtle organic swelling near base
+    const baseFlare = i < 3 ? 1 + (1 - i / 3) * 0.12 : 1;
+    const r = THREE.MathUtils.lerp(radiusStart, radiusEnd, Math.pow(t, 0.85)) * baseFlare;
+
+    const normal = frames.normals[i];
+    const binormal = frames.binormals[i];
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const v = (j / radialSegments) * Math.PI * 2;
+      const sin = Math.sin(v);
+      const cos = -Math.cos(v);
+
+      N.x = cos * normal.x + sin * binormal.x;
+      N.y = cos * normal.y + sin * binormal.y;
+      N.z = cos * normal.z + sin * binormal.z;
+      N.normalize();
+
+      positions.push(P.x + r * N.x, P.y + r * N.y, P.z + r * N.z);
+      normals.push(N.x, N.y, N.z);
+      uvs.push(j / radialSegments, t * 2.5);
+    }
+  }
+
+  for (let i = 0; i < tubularSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * (radialSegments + 1) + j;
+      const b = (i + 1) * (radialSegments + 1) + j;
+      const c = (i + 1) * (radialSegments + 1) + (j + 1);
+      const d = i * (radialSegments + 1) + (j + 1);
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+/** High-DPI luminous parchment lantern / leaf medallion card for each family member */
+function createLanternMedallionTexture(
   member: MemberNode,
   opts: { selected: boolean; claimed: boolean; highlighted: boolean; dimmed: boolean }
 ): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
-  canvas.height = 256;
+  canvas.height = 272;
   const ctx = canvas.getContext("2d")!;
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (opts.dimmed) {
-    ctx.globalAlpha = 0.32;
+    ctx.globalAlpha = 0.28;
   }
 
-  // Rounded parchment card
-  const pad = 12;
-  const w = canvas.width - pad * 2;
-  const h = canvas.height - pad * 2;
-  const r = 24;
+  // Soft golden lantern halo behind card
+  if (opts.selected || opts.highlighted) {
+    const halo = ctx.createRadialGradient(256, 146, 40, 256, 146, 250);
+    halo.addColorStop(0, opts.highlighted ? "rgba(240, 185, 75, 0.5)" : "rgba(240, 185, 75, 0.42)");
+    halo.addColorStop(1, "rgba(240, 185, 75, 0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, 512, 272);
+  }
+
+  // Decorative top golden leaf/lantern crown hook
+  ctx.beginPath();
+  ctx.moveTo(256, 4);
+  ctx.quadraticCurveTo(280, 18, 256, 30);
+  ctx.quadraticCurveTo(232, 18, 256, 4);
+  ctx.fillStyle = "#F0B94B";
+  ctx.fill();
+  ctx.strokeStyle = "#9E2A2B";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const padX = 16;
+  const topY = 26;
+  const w = canvas.width - padX * 2;
+  const h = canvas.height - topY - 14;
+  const r = 26;
 
   const drawRounded = (x: number, y: number, rw: number, rh: number, rad: number) => {
     ctx.beginPath();
@@ -49,20 +186,20 @@ function createHeritageCardTexture(
     ctx.closePath();
   };
 
-  // Card background gradient
-  const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  // Warm illuminated parchment gradient
+  const grad = ctx.createLinearGradient(0, topY, canvas.width, topY + h);
   if (opts.selected) {
-    grad.addColorStop(0, "#FFF9EC");
-    grad.addColorStop(1, "#F5DFB0");
+    grad.addColorStop(0, "#FFFDF5");
+    grad.addColorStop(1, "#F7E2B6");
   } else {
-    grad.addColorStop(0, "#FCF5E5");
-    grad.addColorStop(1, "#EEDDBB");
+    grad.addColorStop(0, "#FDF7EA");
+    grad.addColorStop(1, "#EEDBB7");
   }
-  drawRounded(pad, pad, w, h, r);
+  drawRounded(padX, topY, w, h, r);
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Outer gold / crimson / teal border
+  // Outer antique gold / crimson / teal border
   ctx.lineWidth = opts.selected ? 8 : opts.highlighted ? 7 : 4.5;
   ctx.strokeStyle = opts.selected
     ? "#F0B94B"
@@ -73,20 +210,22 @@ function createHeritageCardTexture(
         : "#C88923";
   ctx.stroke();
 
-  // Inner fine filigree frame
-  drawRounded(pad + 10, pad + 10, w - 20, h - 20, r - 6);
+  // Fine inner haveli border
+  drawRounded(padX + 10, topY + 10, w - 20, h - 20, r - 6);
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = "rgba(180, 120, 32, 0.45)";
   ctx.stroke();
 
-  // Top decorative sindoor accent bar
-  ctx.fillStyle = member.avatarColor || "#9E2A2B";
-  drawRounded(pad + 22, pad + 20, 108, 10, 5);
+  // Decorative peepal-leaf corner accents
+  ctx.fillStyle = "rgba(38, 104, 68, 0.65)";
+  ctx.beginPath();
+  ctx.arc(padX + 26, topY + 26, 4.5, 0, Math.PI * 2);
+  ctx.arc(canvas.width - padX - 26, topY + 26, 4.5, 0, Math.PI * 2);
   ctx.fill();
 
   // Avatar medallion circle
-  const cx = 86;
-  const cy = 128;
+  const cx = 88;
+  const cy = topY + h / 2;
   ctx.beginPath();
   ctx.arc(cx, cy, 46, 0, Math.PI * 2);
   ctx.fillStyle = member.avatarColor || "#9E2A2B";
@@ -95,7 +234,6 @@ function createHeritageCardTexture(
   ctx.strokeStyle = "#D4942A";
   ctx.stroke();
 
-  // Initials inside medallion
   ctx.fillStyle = "#FAF3E6";
   ctx.font = "700 32px Georgia, serif";
   ctx.textAlign = "center";
@@ -103,36 +241,32 @@ function createHeritageCardTexture(
   ctx.fillText(getInitials(member.fullName), cx, cy + 2);
 
   // Generation pill (top-right)
-  const genText = `GEN ${member.generation}`;
-  ctx.fillStyle = "rgba(59, 35, 20, 0.1)";
-  drawRounded(canvas.width - 134, 34, 96, 30, 15);
+  ctx.fillStyle = "rgba(38, 104, 68, 0.14)";
+  drawRounded(canvas.width - 138, topY + 22, 96, 28, 14);
   ctx.fill();
-  ctx.fillStyle = "#7A4C1E";
-  ctx.font = "700 16px sans-serif";
+  ctx.fillStyle = "#1E563B";
+  ctx.font = "700 15px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(genText, canvas.width - 86, 50);
+  ctx.fillText(`GEN ${member.generation}`, canvas.width - 90, topY + 37);
 
-  // Text block
+  // Member text block
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  const tx = 152;
+  const tx = 154;
 
-  // Full name
   ctx.fillStyle = "#2E1A0E";
-  ctx.font = "700 30px Georgia, serif";
+  ctx.font = "700 29px Georgia, serif";
   const displayName =
     member.fullName.length > 20 ? member.fullName.slice(0, 19) + "…" : member.fullName;
-  ctx.fillText(displayName, tx, 108);
+  ctx.fillText(displayName, tx, topY + 96);
 
-  // Gujarati name or nickname
   if (member.gujaratiName || member.nickname) {
     ctx.fillStyle = "#9E2A2B";
     ctx.font = "600 20px serif";
     const sub = member.gujaratiName || `"${member.nickname}"`;
-    ctx.fillText(sub.slice(0, 24), tx, 140);
+    ctx.fillText(sub.slice(0, 24), tx, topY + 128);
   }
 
-  // Birth year + Gam
   const birthYear = extractBirthYear(member.birthDate);
   const life = birthYear
     ? member.deathYear
@@ -143,18 +277,17 @@ function createHeritageCardTexture(
   const metaLine = [life, gam].filter(Boolean).join(" · ");
 
   ctx.fillStyle = "#5E3F27";
-  ctx.font = "500 19px sans-serif";
-  ctx.fillText(metaLine.length > 30 ? metaLine.slice(0, 29) + "…" : metaLine, tx, 180);
+  ctx.font = "500 18.5px sans-serif";
+  ctx.fillText(metaLine.length > 30 ? metaLine.slice(0, 29) + "…" : metaLine, tx, topY + 168);
 
-  // Claimed "YOU" badge
   if (opts.claimed) {
     ctx.fillStyle = "#1F6E6C";
-    drawRounded(tx, 194, 128, 28, 14);
+    drawRounded(tx, topY + 182, 128, 26, 13);
     ctx.fill();
     ctx.fillStyle = "#FAF3E6";
-    ctx.font = "700 14px sans-serif";
+    ctx.font = "700 13px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("YOUR PROFILE", tx + 64, 213);
+    ctx.fillText("YOUR PROFILE", tx + 64, topY + 200);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -184,28 +317,27 @@ export function TreeView3D({
     targetLook: THREE.Vector3;
     active: boolean;
   }>({
-    targetPos: new THREE.Vector3(0, 3, 21),
-    targetLook: new THREE.Vector3(0, 0, 0),
+    targetPos: new THREE.Vector3(0, 5.2, 28),
+    targetLook: new THREE.Vector3(0, 3.2, 0),
     active: false
   });
   const onSelectRef = useRef(onSelectMember);
   onSelectRef.current = onSelectMember;
 
-  // Keep autoRotate synced with OrbitControls
   useEffect(() => {
     if (controlsRef.current) {
       controlsRef.current.autoRotate = autoRotate;
     }
   }, [autoRotate]);
 
-  // Fly camera smoothly when selectedMemberId changes
+  // Smooth camera focus onto selected branch
   useEffect(() => {
     if (!selectedMemberId) return;
     const node = layout.nodeMap[selectedMemberId];
     if (!node) return;
     cameraAnimRef.current = {
       targetLook: new THREE.Vector3(node.x3d, node.y3d, node.z3d),
-      targetPos: new THREE.Vector3(node.x3d + 1.2, node.y3d + 1.8, node.z3d + 10.5),
+      targetPos: new THREE.Vector3(node.x3d + 1.4, node.y3d + 1.4, node.z3d + 11.2),
       active: true
     };
   }, [selectedMemberId, layout]);
@@ -222,166 +354,434 @@ export function TreeView3D({
       return;
     }
 
-    const width = container.clientWidth || 900;
-    const height = container.clientHeight || 600;
+    const width = container.clientWidth || 960;
+    const height = container.clientHeight || 640;
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.18;
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x140d19, 0.016);
+    scene.fog = new THREE.FogExp2(0x130d18, 0.0115);
 
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 200);
-    camera.position.set(0, 4.5, 23);
+    const maxY3d = layout.nodes.length > 0 ? Math.max(...layout.nodes.map((n) => n.y3d)) : 8;
+    const centerTreeY = (maxY3d - 4.5) * 0.45 + 1.8;
+
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 240);
+    camera.position.set(0, centerTreeY + 2.4, 29);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, centerTreeY, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.autoRotate = autoRotate;
-    controls.autoRotateSpeed = 0.45;
-    controls.minDistance = 6;
-    controls.maxDistance = 55;
-    controls.maxPolarAngle = Math.PI * 0.85;
+    controls.autoRotateSpeed = 0.35;
+    controls.minDistance = 7;
+    controls.maxDistance = 62;
+    controls.maxPolarAngle = Math.PI * 0.56;
     controlsRef.current = controls;
 
-    // Cancel auto-focus animation if user grabs the camera
     const stopAnim = () => {
       cameraAnimRef.current.active = false;
     };
     controls.addEventListener("start", stopAnim);
 
-    // Warm Haveli lighting
-    const ambient = new THREE.AmbientLight(0xffe7c2, 1.1);
-    scene.add(ambient);
-    const goldLight = new THREE.PointLight(0xf0b94b, 28, 70);
-    goldLight.position.set(10, 14, 14);
-    scene.add(goldLight);
-    const crimsonLight = new THREE.PointLight(0xc53b3c, 16, 60);
-    crimsonLight.position.set(-14, -6, 10);
-    scene.add(crimsonLight);
+    // Warm golden sunlit canopy + haveli dusk lighting
+    const hemiLight = new THREE.HemisphereLight(0xffe9be, 0x26182c, 1.15);
+    scene.add(hemiLight);
 
-    // Generation strata golden rings
+    const sunLight = new THREE.DirectionalLight(0xffd27d, 1.9);
+    sunLight.position.set(14, 26, 18);
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x6bd4a5, 0.65);
+    rimLight.position.set(-18, 12, -16);
+    scene.add(rimLight);
+
+    const heartwoodLight = new THREE.PointLight(0xf0b94b, 22, 34);
+    heartwoodLight.position.set(0, 1.5, 4);
+    scene.add(heartwoodLight);
+
     const disposableGeometries: THREE.BufferGeometry[] = [];
     const disposableMaterials: THREE.Material[] = [];
     const disposableTextures: THREE.Texture[] = [];
+    const rand = createSeededRandom(2026);
 
-    const midGen = (layout.generations.length - 1) / 2;
-    layout.generations.forEach((_gen, genIdx) => {
-      const y = (midGen - genIdx) * 4.4 - 0.95;
-      const radius = 5.5 + genIdx * 3.1;
-      const ringGeo = new THREE.RingGeometry(radius - 0.04, radius + 0.04, 96);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: 0xd4942a,
-        transparent: true,
-        opacity: 0.22,
-        side: THREE.DoubleSide
-      });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = y;
-      scene.add(ring);
-      disposableGeometries.push(ringGeo);
-      disposableMaterials.push(ringMat);
+    // Shared organic Banyan bark material
+    const barkTexture = createBarkTexture();
+    disposableTextures.push(barkTexture);
+    const barkMat = new THREE.MeshStandardMaterial({
+      map: barkTexture,
+      color: 0x8b5a3c,
+      roughness: 0.88,
+      metalness: 0.06
     });
+    disposableMaterials.push(barkMat);
 
-    // Ambient floating marigold gold dust particles
-    const particleCount = 160;
-    const positions = new Float32Array(particleCount * 3);
-    for (let i = 0; i < particleCount; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 46;
-      positions[i * 3 + 1] = (Math.random() - 0.5) * 26;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 34;
-    }
-    const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    const pMat = new THREE.PointsMaterial({
-      color: 0xf0b94b,
-      size: 0.14,
+    // Glowing golden sap material for active kinship path
+    const sapMat = new THREE.MeshStandardMaterial({
+      color: 0xffd166,
+      emissive: 0xf0b94b,
+      emissiveIntensity: 1.15,
+      roughness: 0.25,
+      metalness: 0.6
+    });
+    disposableMaterials.push(sapMat);
+
+    // =========================================================================
+    // 1. CARVED HERITAGE COURTYARD BASE (CHABUTRA) & MOSSY EARTH MOUND
+    // =========================================================================
+    const groundY = -6.4;
+
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2835,
+      roughness: 0.82,
+      metalness: 0.12
+    });
+    const goldInlayMat = new THREE.MeshBasicMaterial({
+      color: 0xd4942a,
       transparent: true,
-      opacity: 0.55
+      opacity: 0.42,
+      side: THREE.DoubleSide
     });
-    const particles = new THREE.Points(pGeo, pMat);
-    scene.add(particles);
-    disposableGeometries.push(pGeo);
-    disposableMaterials.push(pMat);
+    const mossMat = new THREE.MeshStandardMaterial({
+      color: 0x24422a,
+      roughness: 0.94,
+      metalness: 0.02
+    });
+    disposableMaterials.push(stoneMat, goldInlayMat, mossMat);
 
-    // Parent-child golden curved lineage tubes
+    // Octagonal stepped sandstone chabutra
+    const baseOuterGeo = new THREE.CylinderGeometry(10.8, 11.8, 0.65, 8);
+    const baseOuter = new THREE.Mesh(baseOuterGeo, stoneMat);
+    baseOuter.position.y = groundY - 0.55;
+    scene.add(baseOuter);
+
+    const baseInnerGeo = new THREE.CylinderGeometry(8.8, 9.5, 0.5, 16);
+    const baseInner = new THREE.Mesh(baseInnerGeo, stoneMat);
+    baseInner.position.y = groundY - 0.12;
+    scene.add(baseInner);
+
+    // Concentric golden lotus/mandala rings on the courtyard
+    for (const [rIn, rOut] of [
+      [8.95, 9.15],
+      [6.8, 6.94],
+      [4.5, 4.62]
+    ]) {
+      const rGeo = new THREE.RingGeometry(rIn, rOut, 64);
+      const rMesh = new THREE.Mesh(rGeo, goldInlayMat);
+      rMesh.rotation.x = -Math.PI / 2;
+      rMesh.position.y = groundY + 0.16;
+      scene.add(rMesh);
+      disposableGeometries.push(rGeo);
+    }
+
+    // Soft mossy earth mound cradling the roots
+    const moundGeo = new THREE.SphereGeometry(5.6, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    moundGeo.scale(1.15, 0.28, 1.05);
+    const mound = new THREE.Mesh(moundGeo, mossMat);
+    mound.position.y = groundY + 0.08;
+    scene.add(mound);
+    disposableGeometries.push(baseOuterGeo, baseInnerGeo, moundGeo);
+
+    // =========================================================================
+    // 2. GNARLED SPREADING 3D ROOTS + SCULPTED TAPERING TRUNK
+    // =========================================================================
+    const trunkTopY = -1.6;
+    const trunkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, groundY + 0.2, 0),
+      new THREE.Vector3(0.28, groundY + 1.8, 0.18),
+      new THREE.Vector3(-0.2, groundY + 3.4, -0.15),
+      new THREE.Vector3(0, trunkTopY, 0)
+    ]);
+    const trunkGeo = createTaperedBranchGeometry(trunkCurve, 22, 1.48, 0.76, 14);
+    scene.add(new THREE.Mesh(trunkGeo, barkMat));
+    disposableGeometries.push(trunkGeo);
+
+    // Subtle glowing golden heartwood veins spiraling up the trunk
+    for (let v = 0; v < 2; v++) {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        const p = trunkCurve.getPointAt(t);
+        const angle = t * Math.PI * 2.2 + v * Math.PI;
+        const r = THREE.MathUtils.lerp(1.42, 0.78, t);
+        pts.push(new THREE.Vector3(p.x + Math.cos(angle) * r, p.y, p.z + Math.sin(angle) * r));
+      }
+      const veinCurve = new THREE.CatmullRomCurve3(pts);
+      const veinGeo = new THREE.TubeGeometry(veinCurve, 28, 0.042, 6, false);
+      const veinMat = new THREE.MeshBasicMaterial({
+        color: 0xf0b94b,
+        transparent: true,
+        opacity: 0.55
+      });
+      scene.add(new THREE.Mesh(veinGeo, veinMat));
+      disposableGeometries.push(veinGeo);
+      disposableMaterials.push(veinMat);
+    }
+
+    // 10 organic gnarled roots anchoring into the mossy mound & chabutra
+    const rootCount = 10;
+    for (let i = 0; i < rootCount; i++) {
+      const angle = (i / rootCount) * Math.PI * 2 + (rand() - 0.5) * 0.25;
+      const reach = 4.6 + rand() * 3.1;
+      const twist = (rand() - 0.5) * 0.55;
+      const rootCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(Math.cos(angle) * 0.55, groundY + 2.35, Math.sin(angle) * 0.55),
+        new THREE.Vector3(Math.cos(angle + twist * 0.3) * (reach * 0.38), groundY + 1.05, Math.sin(angle + twist * 0.3) * (reach * 0.38)),
+        new THREE.Vector3(Math.cos(angle + twist * 0.7) * (reach * 0.72), groundY + 0.35, Math.sin(angle + twist * 0.7) * (reach * 0.72)),
+        new THREE.Vector3(Math.cos(angle + twist) * reach, groundY + 0.06, Math.sin(angle + twist) * reach)
+      ]);
+      const rGeo = createTaperedBranchGeometry(rootCurve, 14, 0.44 + rand() * 0.14, 0.07, 8);
+      scene.add(new THREE.Mesh(rGeo, barkMat));
+      disposableGeometries.push(rGeo);
+    }
+
+    // =========================================================================
+    // 3. PRIMARY BOUGHS (TRUNK -> GEN 1) & TAPERED LINEAGE BRANCHES
+    // =========================================================================
+    const minGen = layout.generations[0] ?? 1;
+    const childCountMap = new Map<string, number>();
+    for (const e of layout.parentChildEdges) {
+      childCountMap.set(e.fromId, (childCountMap.get(e.fromId) ?? 0) + 1);
+    }
+
+    // Connect trunk crown to Gen 1 founders (and any unlinked rootless Gen 1 nodes)
+    for (const node of layout.nodes) {
+      if (node.member.generation === minGen) {
+        const start = new THREE.Vector3(0, trunkTopY - 0.35, 0);
+        const end = new THREE.Vector3(node.x3d, node.y3d - 0.35, node.z3d - 0.25);
+        const mid = start.clone().lerp(end, 0.5);
+        mid.y += 0.35;
+        const boughCurve = new THREE.CatmullRomCurve3([start, mid, end]);
+        const bGeo = createTaperedBranchGeometry(boughCurve, 14, 0.52, 0.28, 10);
+        scene.add(new THREE.Mesh(bGeo, barkMat));
+        disposableGeometries.push(bGeo);
+      }
+    }
+
+    // Tapered organic curved branches from every parent up to their children
+    const branchTips: THREE.Vector3[] = [];
+
     for (const edge of layout.parentChildEdges) {
-      const a = layout.nodeMap[edge.fromId];
-      const b = layout.nodeMap[edge.toId];
-      if (!a || !b) continue;
+      const parent = layout.nodeMap[edge.fromId];
+      const child = layout.nodeMap[edge.toId];
+      if (!parent || !child) continue;
 
       const isPathEdge = highlightedIds.has(edge.fromId) && highlightedIds.has(edge.toId);
-      const start = new THREE.Vector3(a.x3d, a.y3d - 0.8, a.z3d);
-      const end = new THREE.Vector3(b.x3d, b.y3d + 0.8, b.z3d);
-      const midY = (start.y + end.y) / 2;
-      const curve = new THREE.CubicBezierCurve3(
-        start,
-        new THREE.Vector3(start.x, midY + 0.5, start.z),
-        new THREE.Vector3(end.x, midY - 0.5, end.z),
-        end
+      const start = new THREE.Vector3(parent.x3d, parent.y3d - 0.1, parent.z3d - 0.32);
+      const end = new THREE.Vector3(child.x3d, child.y3d - 0.2, child.z3d - 0.32);
+
+      // Organic sweeping bow upward and slightly back so branches cradle behind cards
+      const ctrl1 = new THREE.Vector3(
+        THREE.MathUtils.lerp(start.x, end.x, 0.28),
+        THREE.MathUtils.lerp(start.y, end.y, 0.45),
+        THREE.MathUtils.lerp(start.z, end.z, 0.35) - 0.55
       );
-      const tubeGeo = new THREE.TubeGeometry(curve, 24, isPathEdge ? 0.085 : 0.038, 8, false);
-      const tubeMat = new THREE.MeshStandardMaterial({
-        color: isPathEdge ? 0xffd166 : 0xd4942a,
-        emissive: isPathEdge ? 0xf0b94b : 0x7c4f0d,
-        emissiveIntensity: isPathEdge ? 0.9 : 0.4,
-        roughness: 0.3,
-        metalness: 0.65,
-        transparent: true,
-        opacity: isPathEdge ? 0.98 : 0.65
-      });
-      scene.add(new THREE.Mesh(tubeGeo, tubeMat));
-      disposableGeometries.push(tubeGeo);
-      disposableMaterials.push(tubeMat);
+      const ctrl2 = new THREE.Vector3(
+        THREE.MathUtils.lerp(start.x, end.x, 0.72),
+        THREE.MathUtils.lerp(start.y, end.y, 0.78),
+        THREE.MathUtils.lerp(start.z, end.z, 0.75) - 0.35
+      );
+
+      const curve = new THREE.CatmullRomCurve3([start, ctrl1, ctrl2, end]);
+      const genScale = Math.max(0.55, 1 - (parent.member.generation - 1) * 0.18);
+      const rStart = 0.28 * genScale;
+      const rEnd = 0.14 * genScale;
+
+      const bGeo = createTaperedBranchGeometry(curve, 18, rStart, rEnd, 8);
+      scene.add(new THREE.Mesh(bGeo, isPathEdge ? sapMat : barkMat));
+      disposableGeometries.push(bGeo);
+
+      if (isPathEdge) {
+        const glowGeo = new THREE.TubeGeometry(curve, 22, rStart * 0.55, 8, false);
+        const glowMat = new THREE.MeshBasicMaterial({
+          color: 0xffdf7a,
+          transparent: true,
+          opacity: 0.75
+        });
+        scene.add(new THREE.Mesh(glowGeo, glowMat));
+        disposableGeometries.push(glowGeo);
+        disposableMaterials.push(glowMat);
+      }
     }
 
-    // Spouse sindoor crimson double connectors + center medallion knot
+    // Decorative organic twigs & upper canopy shoots branching out behind & above nodes
+    for (const node of layout.nodes) {
+      const gen = node.member.generation;
+      const isUpper = gen >= minGen + 1;
+      const isLeafNode = (childCountMap.get(node.member.id) ?? 0) === 0;
+      const twigCount = isLeafNode ? 3 : isUpper ? 2 : 1;
+
+      for (let t = 0; t < twigCount; t++) {
+        const spreadAngle = (t - (twigCount - 1) / 2) * 0.95 + (rand() - 0.5) * 0.35;
+        const len = isLeafNode ? 2.5 + rand() * 1.4 : 1.9 + rand() * 1.1;
+        const start = new THREE.Vector3(node.x3d, node.y3d, node.z3d - 0.35);
+        const dirX = Math.sin(spreadAngle) * len + (node.x3d >= 0 ? 0.35 : -0.35);
+        const dirY = 1.45 + rand() * 1.35;
+        const dirZ = -1.1 - rand() * 1.5; // Always angle twigs behind cards!
+        const end = new THREE.Vector3(start.x + dirX, start.y + dirY, start.z + dirZ);
+        const mid = start.clone().lerp(end, 0.55);
+        mid.y += 0.4;
+
+        const twigCurve = new THREE.CatmullRomCurve3([start, mid, end]);
+        const tGeo = createTaperedBranchGeometry(twigCurve, 10, 0.14, 0.035, 6);
+        scene.add(new THREE.Mesh(tGeo, barkMat));
+        disposableGeometries.push(tGeo);
+        branchTips.push(end);
+      }
+    }
+
+    // =========================================================================
+    // 4. SPOUSE CRIMSON & GOLD MARRIAGE VINE + BLOSSOM BRIDGE
+    // =========================================================================
+    const vineMat = new THREE.MeshStandardMaterial({
+      color: 0xc53b3c,
+      emissive: 0x8e1f20,
+      emissiveIntensity: 0.65,
+      roughness: 0.35
+    });
+    const goldKnotMat = new THREE.MeshStandardMaterial({
+      color: 0xf5ce75,
+      emissive: 0xd4942a,
+      emissiveIntensity: 0.75,
+      metalness: 0.75,
+      roughness: 0.2
+    });
+    disposableMaterials.push(vineMat, goldKnotMat);
+
     for (const edge of layout.spouseEdges) {
       const a = layout.nodeMap[edge.fromId];
       const b = layout.nodeMap[edge.toId];
       if (!a || !b) continue;
 
-      const start = new THREE.Vector3(a.x3d, a.y3d, a.z3d);
-      const end = new THREE.Vector3(b.x3d, b.y3d, b.z3d);
+      const start = new THREE.Vector3(a.x3d, a.y3d - 0.15, a.z3d - 0.25);
+      const end = new THREE.Vector3(b.x3d, b.y3d - 0.15, b.z3d - 0.25);
       const mid = start.clone().add(end).multiplyScalar(0.5);
-      const curve = new THREE.QuadraticBezierCurve3(
+
+      const vineCurve = new THREE.QuadraticBezierCurve3(
         start,
-        new THREE.Vector3(mid.x, mid.y + 0.25, mid.z + 0.25),
+        new THREE.Vector3(mid.x, mid.y + 0.35, mid.z - 0.1),
         end
       );
-      const tubeGeo = new THREE.TubeGeometry(curve, 16, 0.055, 8, false);
-      const tubeMat = new THREE.MeshStandardMaterial({
-        color: 0xc53b3c,
-        emissive: 0x9e2a2b,
-        emissiveIntensity: 0.75,
-        roughness: 0.3
-      });
-      scene.add(new THREE.Mesh(tubeGeo, tubeMat));
-      disposableGeometries.push(tubeGeo);
-      disposableMaterials.push(tubeMat);
+      const vineGeo = new THREE.TubeGeometry(vineCurve, 16, 0.065, 8, false);
+      scene.add(new THREE.Mesh(vineGeo, vineMat));
+      disposableGeometries.push(vineGeo);
 
-      // Golden marriage knot jewel
-      const knotGeo = new THREE.OctahedronGeometry(0.18, 0);
-      const knotMat = new THREE.MeshStandardMaterial({
-        color: 0xf0b94b,
-        emissive: 0xd4942a,
-        emissiveIntensity: 0.7,
-        metalness: 0.8,
-        roughness: 0.2
-      });
-      const knot = new THREE.Mesh(knotGeo, knotMat);
-      knot.position.set(mid.x, mid.y + 0.14, mid.z + 0.14);
+      const knotGeo = new THREE.OctahedronGeometry(0.22, 0);
+      const knot = new THREE.Mesh(knotGeo, goldKnotMat);
+      knot.position.set(mid.x, mid.y + 0.18, mid.z - 0.08);
       scene.add(knot);
       disposableGeometries.push(knotGeo);
-      disposableMaterials.push(knotMat);
     }
 
-    // Heritage Medallion Sprites + Pedestal Rings
+    // =========================================================================
+    // 5. LUSH LAYERED CANOPY FOLIAGE (INSTANCEDMESH — NEVER OBSCURES CARDS!)
+    // =========================================================================
+    const canopyGroup = new THREE.Group();
+    scene.add(canopyGroup);
+
+    const leafPalette = [
+      new THREE.Color("#1A4D3E"), // Deep sacred peepal emerald
+      new THREE.Color("#256B44"), // Rich banyan leaf green
+      new THREE.Color("#3D7A48"), // Warm olive-jade
+      new THREE.Color("#568B4B"), // Sunlit canopy green
+      new THREE.Color("#D4942A")  // Marigold-gold blossom & sun-tipped leaves
+    ];
+
+    const foliageSpecs: { pos: THREE.Vector3; scale: THREE.Vector3; rot: THREE.Euler; color: THREE.Color }[] = [];
+
+    // Cluster lush foliage puffs around every decorative branch tip (safely behind & above cards)
+    for (const tip of branchTips) {
+      const puffs = 6;
+      for (let p = 0; p < puffs; p++) {
+        const ox = (rand() - 0.5) * 3.0;
+        const oy = (rand() - 0.3) * 1.9;
+        const oz = -0.35 - rand() * 2.2;
+        const s = 0.75 + rand() * 0.95;
+        const colorIdx = rand() > 0.87 ? 4 : Math.floor(rand() * 4);
+        foliageSpecs.push({
+          pos: new THREE.Vector3(tip.x + ox, tip.y + oy, tip.z + oz),
+          scale: new THREE.Vector3(s * 1.25, s * 0.82, s * 1.1),
+          rot: new THREE.Euler(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI),
+          color: leafPalette[colorIdx]
+        });
+      }
+    }
+
+    // Grand overarching Banyan dome canopy behind the upper half of the tree
+    const crownSpanX = Math.max(10, ...layout.nodes.map((n) => Math.abs(n.x3d) + 3.8));
+    const crownTopY = maxY3d + 3.4;
+    for (let i = 0; i < 110; i++) {
+      const u = (rand() - 0.5) * 2; // -1 to 1
+      const x = u * crownSpanX * 1.05;
+      const archY = Math.cos(u * Math.PI * 0.48) * 3.2;
+      const y = maxY3d - 1.2 + archY + (rand() - 0.3) * 2.6;
+      const z = -2.8 - rand() * 4.2; // Strictly behind all cards!
+      const s = 1.15 + rand() * 1.35;
+      const colorIdx = rand() > 0.85 ? 4 : Math.floor(rand() * 4);
+      foliageSpecs.push({
+        pos: new THREE.Vector3(x, Math.min(y, crownTopY + 1.5), z),
+        scale: new THREE.Vector3(s * 1.35, s * 0.85, s * 1.1),
+        rot: new THREE.Euler(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI),
+        color: leafPalette[colorIdx]
+      });
+    }
+
+    const leafGeo = new THREE.IcosahedronGeometry(1, 1);
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.04,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.92
+    });
+    const instancedFoliage = new THREE.InstancedMesh(leafGeo, leafMat, foliageSpecs.length);
+    const dummy = new THREE.Object3D();
+    foliageSpecs.forEach((spec, idx) => {
+      dummy.position.copy(spec.pos);
+      dummy.rotation.copy(spec.rot);
+      dummy.scale.copy(spec.scale);
+      dummy.updateMatrix();
+      instancedFoliage.setMatrixAt(idx, dummy.matrix);
+      instancedFoliage.setColorAt(idx, spec.color);
+    });
+    instancedFoliage.instanceMatrix.needsUpdate = true;
+    if (instancedFoliage.instanceColor) instancedFoliage.instanceColor.needsUpdate = true;
+    canopyGroup.add(instancedFoliage);
+    disposableGeometries.push(leafGeo);
+    disposableMaterials.push(leafMat);
+
+    // =========================================================================
+    // 6. FLOATING GOLDEN FIREFLIES & MARIGOLD PETALS
+    // =========================================================================
+    const fireflyCount = 190;
+    const ffPositions = new Float32Array(fireflyCount * 3);
+    for (let i = 0; i < fireflyCount; i++) {
+      ffPositions[i * 3] = (rand() - 0.5) * (crownSpanX * 2.4);
+      ffPositions[i * 3 + 1] = groundY + 1 + rand() * (crownTopY - groundY + 3);
+      ffPositions[i * 3 + 2] = (rand() - 0.5) * 24;
+    }
+    const ffGeo = new THREE.BufferGeometry();
+    ffGeo.setAttribute("position", new THREE.BufferAttribute(ffPositions, 3));
+    const ffMat = new THREE.PointsMaterial({
+      color: 0xffd166,
+      size: 0.18,
+      transparent: true,
+      opacity: 0.72
+    });
+    const fireflies = new THREE.Points(ffGeo, ffMat);
+    scene.add(fireflies);
+    disposableGeometries.push(ffGeo);
+    disposableMaterials.push(ffMat);
+
+    // =========================================================================
+    // 7. LUMINOUS HANGING PARCHMENT LANTERN MEDALLIONS (ALWAYS CRISP & READABLE)
+    // =========================================================================
     const interactiveSprites: THREE.Sprite[] = [];
     const spriteToNode = new Map<THREE.Object3D, LayoutNode>();
 
@@ -392,33 +792,27 @@ export function TreeView3D({
       const highlighted = highlightedIds.has(m.id);
       const dimmed = matchingIds !== null && !matchingIds.has(m.id);
 
-      const tex = createHeritageCardTexture(m, { selected, claimed, highlighted, dimmed });
+      const tex = createLanternMedallionTexture(m, { selected, claimed, highlighted, dimmed });
       disposableTextures.push(tex);
 
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
       const sprite = new THREE.Sprite(mat);
-      sprite.position.set(node.x3d, node.y3d, node.z3d);
-      const scale = selected ? 3.55 : highlighted ? 3.3 : 2.95;
-      sprite.scale.set(scale, scale * 0.5, 1);
+      // Slight forward offset from branch wood so card is never clipped by bark or leaves
+      sprite.position.set(node.x3d, node.y3d, node.z3d + 0.45);
+      const scale = selected ? 3.65 : highlighted ? 3.35 : 3.0;
+      sprite.scale.set(scale, scale * (272 / 512), 1);
+      sprite.renderOrder = selected ? 20 : 10;
       scene.add(sprite);
       interactiveSprites.push(sprite);
       spriteToNode.set(sprite, node);
       disposableMaterials.push(mat);
 
-      // Subtle glowing halo pedestal below each node
-      const haloGeo = new THREE.RingGeometry(0.45, 0.58, 32);
-      const haloMat = new THREE.MeshBasicMaterial({
-        color: selected ? 0xf0b94b : highlighted ? 0xc53b3c : 0xd4942a,
-        transparent: true,
-        opacity: dimmed ? 0.1 : selected ? 0.85 : 0.35,
-        side: THREE.DoubleSide
-      });
-      const halo = new THREE.Mesh(haloGeo, haloMat);
-      halo.rotation.x = Math.PI / 2;
-      halo.position.set(node.x3d, node.y3d - 0.92, node.z3d);
-      scene.add(halo);
-      disposableGeometries.push(haloGeo);
-      disposableMaterials.push(haloMat);
+      // Small wooden branch seat / golden lantern clasp right behind the medallion
+      const seatGeo = new THREE.SphereGeometry(0.18, 10, 10);
+      const seatMesh = new THREE.Mesh(seatGeo, selected || highlighted ? sapMat : goldKnotMat);
+      seatMesh.position.set(node.x3d, node.y3d - 0.12, node.z3d - 0.25);
+      scene.add(seatMesh);
+      disposableGeometries.push(seatGeo);
     }
 
     // Raycasting for hover & click
@@ -452,7 +846,7 @@ export function TreeView3D({
 
     const handlePointerUp = (ev: PointerEvent) => {
       const dist = Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y);
-      if (dist > 6) return; // was a drag
+      if (dist > 6) return;
       updatePointer(ev);
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(interactiveSprites, false);
@@ -468,11 +862,10 @@ export function TreeView3D({
     renderer.domElement.addEventListener("pointermove", handlePointerMove);
     renderer.domElement.addEventListener("pointerup", handlePointerUp);
 
-    // Resize observer
     const handleResize = () => {
       if (!container) return;
-      const w = container.clientWidth || 900;
-      const h = container.clientHeight || 600;
+      const w = container.clientWidth || 960;
+      const h = container.clientHeight || 640;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -480,11 +873,20 @@ export function TreeView3D({
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
-    // Animation loop
+    // Living breeze & firefly animation loop
     let animId = 0;
+    const clock = new THREE.Clock();
     const animate = () => {
       animId = requestAnimationFrame(animate);
-      particles.rotation.y += 0.00055;
+      const elapsed = clock.getElapsedTime();
+
+      // Gentle canopy breeze sway
+      canopyGroup.rotation.z = Math.sin(elapsed * 0.55) * 0.012;
+      canopyGroup.position.y = Math.sin(elapsed * 0.85) * 0.08;
+
+      // Drifting golden fireflies
+      fireflies.rotation.y = elapsed * 0.035;
+      fireflies.position.y = Math.sin(elapsed * 0.6) * 0.25;
 
       if (cameraAnimRef.current.active) {
         camera.position.lerp(cameraAnimRef.current.targetPos, 0.07);
@@ -515,9 +917,11 @@ export function TreeView3D({
   }, [layout, selectedMemberId, claimedMemberId, highlightedIds, matchingIds]);
 
   const resetCamera = () => {
+    const maxY3d = layout.nodes.length > 0 ? Math.max(...layout.nodes.map((n) => n.y3d)) : 8;
+    const centerTreeY = (maxY3d - 4.5) * 0.45 + 1.8;
     cameraAnimRef.current = {
-      targetPos: new THREE.Vector3(0, 4.5, 23),
-      targetLook: new THREE.Vector3(0, 0, 0),
+      targetPos: new THREE.Vector3(0, centerTreeY + 2.4, 29),
+      targetLook: new THREE.Vector3(0, centerTreeY, 0),
       active: true
     };
   };
@@ -528,7 +932,7 @@ export function TreeView3D({
     if (!cam || !ctrl) return;
     const dir = cam.position.clone().sub(ctrl.target);
     dir.multiplyScalar(factor);
-    const len = THREE.MathUtils.clamp(dir.length(), 7, 50);
+    const len = THREE.MathUtils.clamp(dir.length(), 7, 56);
     dir.setLength(len);
     cameraAnimRef.current = {
       targetPos: ctrl.target.clone().add(dir),
@@ -545,15 +949,15 @@ export function TreeView3D({
             3D WebGL Unavailable on This Device
           </h3>
           <p className="text-sm text-[#5B3B24] mt-2">
-            Your browser could not initialize a 3D WebGL context. You can explore the full interactive
-            2D heritage tree instead.
+            Your browser could not initialize a 3D WebGL context. You can explore the full illustrated
+            2D Tree of Life instead.
           </p>
           <button
             type="button"
             onClick={onSwitchTo2D}
             className="mt-4 rounded-xl bg-[#3B2314] text-[#FAF3E6] px-4 py-2 text-sm font-semibold cursor-pointer"
           >
-            Switch to 2D Heritage View
+            Switch to 2D Tree of Life
           </button>
         </div>
       </div>
@@ -564,7 +968,7 @@ export function TreeView3D({
     <div className="relative flex-1 w-full h-full overflow-hidden haveli-pattern">
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Subtle 3D HUD Controls */}
+      {/* 3D HUD Controls */}
       <div className="absolute bottom-5 left-5 z-10 flex items-center gap-2">
         <button
           type="button"
@@ -600,7 +1004,7 @@ export function TreeView3D({
           className="rounded-xl px-3 py-2 text-xs bg-[#170F1E]/85 border border-[#D4942A]/35 text-[#E6C687] hover:text-white backdrop-blur-md flex items-center gap-1.5 cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          Reset View
+          Full Tree
         </button>
       </div>
 
@@ -618,11 +1022,12 @@ export function TreeView3D({
 
       {/* Legend */}
       <div className="hidden sm:flex absolute bottom-5 right-5 z-10 rounded-xl bg-[#170F1E]/85 border border-[#D4942A]/30 backdrop-blur-md px-3.5 py-2 text-[11px] text-[#E6C687]/85 items-center gap-4">
+        <span className="font-heritage text-[#F0B94B]">Vata Vriksha · Tree of Life</span>
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-[#D4942A] inline-block" /> Lineage
+          <span className="w-3 h-1 rounded-full bg-[#8B5A3C] inline-block" /> Boughs
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-[#C53B3C] inline-block" /> Marriage
+          <span className="w-3 h-0.5 bg-[#C53B3C] inline-block" /> Marriage Vine
         </span>
         <span className="opacity-70">Drag to orbit · Scroll to zoom</span>
       </div>
