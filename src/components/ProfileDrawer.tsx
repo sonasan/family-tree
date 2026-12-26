@@ -8,6 +8,7 @@ import {
   MapPin,
   Trash2,
   UserCheck,
+  Trees,
   UserPlus,
   X
 } from "lucide-react";
@@ -33,6 +34,7 @@ interface ProfileDrawerProps {
   currentUser: FamilyUser;
   onClose: () => void;
   onSelectMember: (memberId: string) => void;
+  onBranchSubTree: (memberId: string) => void;
   onClaimProfile: (memberId: string) => Promise<void>;
   onUpdateMember: (memberId: string, patch: Partial<MemberNode>) => Promise<void>;
   onDeleteMember: (memberId: string) => Promise<void>;
@@ -54,6 +56,7 @@ export function ProfileDrawer({
   currentUser,
   onClose,
   onSelectMember,
+  onBranchSubTree,
   onClaimProfile,
   onUpdateMember,
   onDeleteMember,
@@ -324,6 +327,19 @@ export function ProfileDrawer({
                   <span>{member.currentCity}</span>
                 </div>
               )}
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#D4942A]/25 text-xs text-[#3B2314]">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <Trees className="w-3.5 h-3.5 text-[#1F6E6C]" />
+                  {state.subTrees.find((s) => s.id === (member.subTreeId || state.subTrees[0]?.id))?.name ?? "Main Parivar"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onBranchSubTree(member.id)}
+                  className="text-[11px] font-semibold text-[#9E2A2B] hover:underline cursor-pointer"
+                >
+                  + Branch Sub-Tree
+                </button>
+              </div>
               {member.bio && (
                 <p className="pt-2 border-t border-[#D4942A]/35 text-xs leading-relaxed text-[#4F321E] font-serif-editorial text-base">
                   {member.bio}

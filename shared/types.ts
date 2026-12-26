@@ -27,7 +27,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     gujaratiScript: "વંશ લેખક",
     englishSubtitle: "Editor",
     description:
-      "Can add and link family members directly or submit proposals when Master approval mode is enabled.",
+      "Can add and link family members & sub-trees directly or submit proposals when Master approval mode is enabled.",
     badgeColor: "#1F6E6C"
   },
   member: {
@@ -36,7 +36,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     gujaratiScript: "સદસ્ય",
     englishSubtitle: "Member · Read-Only",
     description:
-      "Explore the 2D & 3D tree, claim and edit your personal profile, and submit suggestions for approval.",
+      "Explore the 3D Banyan Grove, claim and edit your personal profile, and submit suggestions for approval.",
     badgeColor: "#9E2A2B"
   }
 };
@@ -52,8 +52,21 @@ export const HERITAGE_AVATAR_COLORS = [
   "#4A6B4E"  // Mehndi olive
 ] as const;
 
+export interface SubTree {
+  id: string;
+  name: string;
+  gujaratiName?: string;
+  ancestralGam: string;
+  accentColor: string;
+  parentSubTreeId?: string;
+  bridgeFromMemberId?: string;
+  bridgeToMemberId?: string;
+  createdAt: string;
+}
+
 export interface MemberNode {
   id: string;
+  subTreeId?: string;
   fullName: string;
   gujaratiName?: string;
   nickname?: string;
@@ -92,6 +105,7 @@ export interface UpdateMemberPayload {
   patch: Partial<
     Pick<
       MemberNode,
+      | "subTreeId"
       | "fullName"
       | "gujaratiName"
       | "nickname"
@@ -117,12 +131,20 @@ export interface RelationPayload {
   relationType: RelationType;
 }
 
+export interface CreateSubTreePayload {
+  subTree: Omit<SubTree, "id" | "createdAt"> & { id?: string };
+  founderMember?: Omit<MemberNode, "id" | "updatedAt" | "updatedBy" | "subTreeId"> & { id?: string };
+  bridgeFromMemberId?: string;
+  relationType?: RelationType;
+}
+
 export type ProposalAction =
   | { type: "create_member"; payload: CreateMemberPayload }
   | { type: "update_member"; payload: UpdateMemberPayload }
   | { type: "delete_member"; payload: DeleteMemberPayload }
   | { type: "link_relation"; payload: RelationPayload }
-  | { type: "unlink_relation"; payload: RelationPayload };
+  | { type: "unlink_relation"; payload: RelationPayload }
+  | { type: "create_subtree"; payload: CreateSubTreePayload };
 
 export interface ApprovalProposal {
   id: string;
@@ -153,6 +175,7 @@ export interface TreeVersion {
   diff: VersionDiff;
   restoredFromVersion?: number;
   snapshot: MemberNode[];
+  subTreesSnapshot?: SubTree[];
 }
 
 export interface FamilyTreeRecord {
@@ -166,6 +189,7 @@ export interface FamilyTreeRecord {
   masterPin: string;
   editorPin?: string;
   createdAt: string;
+  subTrees: SubTree[];
   members: MemberNode[];
   users: FamilyUser[];
   proposals: ApprovalProposal[];
@@ -191,6 +215,7 @@ export interface PublicFamilyState {
   requireApprovalForEditors: boolean;
   hasEditorPin: boolean;
   createdAt: string;
+  subTrees: SubTree[];
   members: MemberNode[];
   users: FamilyUser[];
   proposals: ApprovalProposal[];
@@ -206,6 +231,7 @@ export interface SessionInfo {
 
 export interface LayoutNode {
   member: MemberNode;
+  subTreeId: string;
   x2d: number;
   y2d: number;
   x3d: number;
@@ -219,6 +245,26 @@ export interface TreeEdge {
   fromId: string;
   toId: string;
   kind: "parent-child" | "spouse";
+  subTreeId?: string;
+}
+
+export interface CrossTreeBridge {
+  id: string;
+  fromId: string;
+  toId: string;
+  fromSubTreeId: string;
+  toSubTreeId: string;
+  kind: "parent-child" | "spouse";
+}
+
+export interface TreeCenterInfo {
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+  minGen: number;
+  memberCount: number;
+  subTree: SubTree;
 }
 
 export interface ComputedTreeLayout {
@@ -226,6 +272,10 @@ export interface ComputedTreeLayout {
   nodeMap: Record<string, LayoutNode>;
   parentChildEdges: TreeEdge[];
   spouseEdges: TreeEdge[];
+  localParentChildEdges: TreeEdge[];
+  localSpouseEdges: TreeEdge[];
+  crossTreeBridges: CrossTreeBridge[];
+  treeCenters: Record<string, TreeCenterInfo>;
   generations: number[];
   bounds2d: { minX: number; maxX: number; minY: number; maxY: number; width: number; height: number };
 }

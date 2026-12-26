@@ -26,6 +26,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
   const [birthPlace, setBirthPlace] = useState("");
   const [currentCity, setCurrentCity] = useState("");
   const [generation, setGeneration] = useState(3);
+  const [subTreeId, setSubTreeId] = useState(state.subTrees[0]?.id ?? "main");
   const [bio, setBio] = useState("");
   const [linkToMemberId, setLinkToMemberId] = useState("");
   const [relationType, setRelationType] = useState<RelationType>("child");
@@ -43,6 +44,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
     try {
       await onSubmit(
         {
+          subTreeId,
           fullName: fullName.trim(),
           gujaratiName: gujaratiName.trim() || undefined,
           birthDate: birthDate.trim() || undefined,
@@ -169,6 +171,23 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
                 className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
+              Family Sub-Tree (Banyan)
+            </label>
+            <select
+              value={subTreeId}
+              onChange={(e) => setSubTreeId(e.target.value)}
+              className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
+            >
+              {state.subTrees.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.name} ({st.ancestralGam})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[#D4942A]/20">

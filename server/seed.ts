@@ -1,5 +1,5 @@
 import { computeMemberDiff } from "../shared/genealogy.js";
-import type { FamilyTreeRecord, MemberNode } from "../shared/types.js";
+import type { FamilyTreeRecord, MemberNode, SubTree } from "../shared/types.js";
 
 export const DEMO_FAMILY_CODE = "SAMAJ-1947";
 export const DEMO_MASTER_PIN = "1947";
@@ -10,9 +10,43 @@ export function createSeedFamily(): FamilyTreeRecord {
   const t2 = "2026-06-22T15:30:00.000Z";
   const t3 = "2026-11-18T18:15:00.000Z";
 
+  const mainSubTree: SubTree = {
+    id: "main",
+    name: "Desai–Patel Parivar",
+    gujaratiName: "દેસાઈ–પટેલ પરિવાર",
+    ancestralGam: "Charotar · Anand, Gujarat",
+    accentColor: "#D4942A",
+    createdAt: t1
+  };
+
+  const mehtaSubTree: SubTree = {
+    id: "mehta-vadodara",
+    name: "Mehta Parivar",
+    gujaratiName: "મહેતા પરિવાર",
+    ancestralGam: "Vadodara, Gujarat",
+    accentColor: "#1F6E6C",
+    parentSubTreeId: "main",
+    bridgeFromMemberId: "m_kokila",
+    bridgeToMemberId: "m_narendra",
+    createdAt: t2
+  };
+
+  const desaiSubTree: SubTree = {
+    id: "desai-surat",
+    name: "Desai Parivar",
+    gujaratiName: "દેસાઈ પરિવાર",
+    ancestralGam: "Surat, Gujarat",
+    accentColor: "#8B2C5D",
+    parentSubTreeId: "main",
+    bridgeFromMemberId: "m_rajesh",
+    bridgeToMemberId: "m_mohan",
+    createdAt: t2
+  };
+
   const gen1And2: MemberNode[] = [
     {
       id: "m_govind",
+      subTreeId: "main",
       fullName: "Govindbhai Patel",
       gujaratiName: "ગોવિંદભાઈ પટેલ",
       nickname: "Bapuji",
@@ -31,6 +65,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_shanta",
+      subTreeId: "main",
       fullName: "Shantaben Patel",
       gujaratiName: "શાંતાબેન પટેલ",
       nickname: "Ba",
@@ -49,6 +84,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_harish",
+      subTreeId: "main",
       fullName: "Harishbhai Patel",
       gujaratiName: "હરીશભાઈ પટેલ",
       nickname: "Harish Kaka",
@@ -67,6 +103,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_kokila",
+      subTreeId: "main",
       fullName: "Kokilaben Patel",
       gujaratiName: "કોકિલાબેન પટેલ",
       nickname: "Kokila Foi",
@@ -74,7 +111,7 @@ export function createSeedFamily(): FamilyTreeRecord {
       birthDate: "1954-02-27",
       birthPlace: "Vadodara, Gujarat",
       currentCity: "Ahmedabad, Gujarat",
-      bio: "Classical vocalist trained in Vadodara and curator of the family's archival photo albums and recipes.",
+      bio: "Classical vocalist trained in Vadodara and curator of the family's archival photo albums. Connects the Patel tree to her maternal Mehta Parivar in Vadodara.",
       generation: 2,
       avatarColor: "#6B2D5C",
       parentIds: [],
@@ -84,6 +121,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_meena",
+      subTreeId: "main",
       fullName: "Meenaben Desai",
       gujaratiName: "મીનાબેન દેસાઈ",
       nickname: "Meena Masi",
@@ -101,6 +139,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_rajesh",
+      subTreeId: "main",
       fullName: "Rajeshbhai Desai",
       gujaratiName: "રાજેશભાઈ દેસાઈ",
       nickname: "Rajesh Fua",
@@ -108,7 +147,7 @@ export function createSeedFamily(): FamilyTreeRecord {
       birthDate: "1952-05-21",
       birthPlace: "Surat, Gujarat",
       currentCity: "Surat, Gujarat",
-      bio: "Textile entrepreneur in Surat with roots in Navsari. Passionate about cricket and restoring heritage stepwells.",
+      bio: "Textile entrepreneur in Surat with roots in Navsari. Bridges the Desai Parivar of Surat into the Samaj Banyan Grove.",
       generation: 2,
       avatarColor: "#2F4858",
       parentIds: [],
@@ -118,6 +157,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_kirit",
+      subTreeId: "main",
       fullName: "Kiritbhai Patel",
       gujaratiName: "કિરીટભાઈ પટેલ",
       nickname: "Kirit Mama",
@@ -135,6 +175,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_jyoti",
+      subTreeId: "main",
       fullName: "Jyotiben Patel",
       gujaratiName: "જ્યોતિબેન પટેલ",
       gender: "female",
@@ -151,9 +192,21 @@ export function createSeedFamily(): FamilyTreeRecord {
     }
   ];
 
+  // For v2, Kokilaben links to her Mehta parents & Rajeshbhai links to his Desai parents across skybridges!
+  const mainWithBridges: MemberNode[] = gen1And2.map((m) => {
+    if (m.id === "m_kokila") {
+      return { ...m, parentIds: ["m_narendra", "m_saroj"], updatedAt: t2 };
+    }
+    if (m.id === "m_rajesh") {
+      return { ...m, parentIds: ["m_mohan", "m_kamla"], updatedAt: t2 };
+    }
+    return m;
+  });
+
   const gen3And4: MemberNode[] = [
     {
       id: "m_devang",
+      subTreeId: "main",
       fullName: "Devang Patel",
       gujaratiName: "દેવાંગ પટેલ",
       gender: "male",
@@ -170,6 +223,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_priya",
+      subTreeId: "main",
       fullName: "Priya Patel",
       gujaratiName: "પ્રિયા પટેલ",
       gender: "female",
@@ -187,6 +241,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_nisha",
+      subTreeId: "main",
       fullName: "Nisha Shah",
       gujaratiName: "નિશા શાહ",
       gender: "female",
@@ -203,6 +258,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_rohan",
+      subTreeId: "main",
       fullName: "Rohan Desai",
       gujaratiName: "રોહન દેસાઈ",
       gender: "male",
@@ -219,6 +275,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_ananya",
+      subTreeId: "main",
       fullName: "Ananya Desai",
       gujaratiName: "અનન્યા દેસાઈ",
       gender: "female",
@@ -235,6 +292,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_kavya",
+      subTreeId: "main",
       fullName: "Kavya Patel",
       gujaratiName: "કાવ્યા પટેલ",
       gender: "female",
@@ -251,6 +309,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_aarav",
+      subTreeId: "main",
       fullName: "Aarav Patel",
       gujaratiName: "આરવ પટેલ",
       nickname: "Aru",
@@ -268,6 +327,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     },
     {
       id: "m_diya",
+      subTreeId: "main",
       fullName: "Diya Desai",
       gujaratiName: "દિયા દેસાઈ",
       gender: "female",
@@ -284,20 +344,194 @@ export function createSeedFamily(): FamilyTreeRecord {
     }
   ];
 
-  const allMembers = [...gen1And2, ...gen3And4];
+  // Sub-Tree 1: Mehta Parivar (Vadodara · Kokilaben's maternal family / Mosal)
+  const mehtaMembers: MemberNode[] = [
+    {
+      id: "m_narendra",
+      subTreeId: "mehta-vadodara",
+      fullName: "Narendrabhai Mehta",
+      gujaratiName: "નરેન્દ્રભાઈ મહેતા",
+      nickname: "Nana",
+      gender: "male",
+      birthDate: "1926-06-11",
+      deathYear: "2011",
+      birthPlace: "Vadodara, Gujarat",
+      currentCity: "Vadodara, Gujarat",
+      bio: "Distinguished professor of Gujarati literature at Maharaja Sayajirao University in Vadodara and father of Kokilaben.",
+      generation: 1,
+      avatarColor: "#1F6E6C",
+      parentIds: [],
+      spouseIds: ["m_saroj"],
+      updatedAt: t2,
+      updatedBy: "Priya Patel"
+    },
+    {
+      id: "m_saroj",
+      subTreeId: "mehta-vadodara",
+      fullName: "Sarojben Mehta",
+      gujaratiName: "સરોજબેન મહેતા",
+      nickname: "Nani",
+      gender: "female",
+      birthDate: "1930-09-14",
+      deathYear: "2019",
+      birthPlace: "Bharuch, Gujarat",
+      currentCity: "Vadodara, Gujarat",
+      bio: "Beloved matriarch of the Vadodara Mehta haveli, famed for her mango chundo and intricate bandhani textiles.",
+      generation: 1,
+      avatarColor: "#6B2D5C",
+      parentIds: [],
+      spouseIds: ["m_narendra"],
+      updatedAt: t2,
+      updatedBy: "Priya Patel"
+    },
+    {
+      id: "m_suresh",
+      subTreeId: "mehta-vadodara",
+      fullName: "Sureshbhai Mehta",
+      gujaratiName: "સુરેશભાઈ મહેતા",
+      nickname: "Suresh Mama",
+      gender: "male",
+      birthDate: "1957-04-22",
+      birthPlace: "Vadodara, Gujarat",
+      currentCity: "Vadodara, Gujarat",
+      bio: "Kokilaben's younger brother. Restores antique wooden jharokhas and hosts summer mango feasts in Alkapuri.",
+      generation: 2,
+      avatarColor: "#1F6E6C",
+      parentIds: ["m_narendra", "m_saroj"],
+      spouseIds: ["m_bina"],
+      updatedAt: t2,
+      updatedBy: "Priya Patel"
+    },
+    {
+      id: "m_bina",
+      subTreeId: "mehta-vadodara",
+      fullName: "Binaben Mehta",
+      gujaratiName: "બીનાબેન મહેતા",
+      nickname: "Bina Mami",
+      gender: "female",
+      birthDate: "1960-11-08",
+      birthPlace: "Ahmedabad, Gujarat",
+      currentCity: "Vadodara, Gujarat",
+      bio: "Botanist and orchid grower who inspired the family's love for ancient banyan trees.",
+      generation: 2,
+      avatarColor: "#4A6B4E",
+      parentIds: [],
+      spouseIds: ["m_suresh"],
+      updatedAt: t2,
+      updatedBy: "Priya Patel"
+    },
+    {
+      id: "m_kunal",
+      subTreeId: "mehta-vadodara",
+      fullName: "Kunal Mehta",
+      gujaratiName: "કુણાલ મહેતા",
+      gender: "male",
+      birthDate: "1986-01-29",
+      birthPlace: "Vadodara, Gujarat",
+      currentCity: "Toronto, Canada",
+      bio: "Devang's maternal cousin (Masiyai/Mama's son). Aerospace engineer in Toronto and passionate photographer.",
+      generation: 3,
+      avatarColor: "#2F4858",
+      parentIds: ["m_suresh", "m_bina"],
+      spouseIds: [],
+      updatedAt: t2,
+      updatedBy: "Priya Patel"
+    }
+  ];
+
+  // Sub-Tree 2: Desai Parivar (Surat · Rajeshbhai's branch / Sasural)
+  const desaiMembers: MemberNode[] = [
+    {
+      id: "m_mohan",
+      subTreeId: "desai-surat",
+      fullName: "Mohanbhai Desai",
+      gujaratiName: "મોહનભાઈ દેસાઈ",
+      nickname: "Dada",
+      gender: "male",
+      birthDate: "1925-07-19",
+      deathYear: "2006",
+      birthPlace: "Navsari, Gujarat",
+      currentCity: "Surat, Gujarat",
+      bio: "Founder of the Surat zari and silk loom house and father of Rajeshbhai Desai.",
+      generation: 1,
+      avatarColor: "#8B2C5D",
+      parentIds: [],
+      spouseIds: ["m_kamla"],
+      updatedAt: t2,
+      updatedBy: "Priya Patel"
+    },
+    {
+      id: "m_kamla",
+      subTreeId: "desai-surat",
+      fullName: "Kamlaben Desai",
+      gujaratiName: "કમલાબેન દેસાઈ",
+      nickname: "Motiba",
+      gender: "female",
+      birthDate: "1929-12-02",
+      deathYear: "2017",
+      birthPlace: "Surat, Gujarat",
+      currentCity: "Surat, Gujarat",
+      bio: "Master Surti chef whose undhiyu and ghari brought three generations together every winter.",
+      generation: 1,
+      avatarColor: "#9E2A2B",
+      parentIds: [],
+      spouseIds: ["m_mohan"],
+      updatedAt: t2,
+      updatedBy: "Priya Patel"
+    },
+    {
+      id: "m_hema",
+      subTreeId: "desai-surat",
+      fullName: "Hemaben Joshi",
+      gujaratiName: "હેમાબેન જોશી",
+      nickname: "Hema Foi",
+      gender: "female",
+      birthDate: "1956-03-17",
+      birthPlace: "Surat, Gujarat",
+      currentCity: "Surat, Gujarat",
+      bio: "Rajeshbhai's sister, music teacher and collector of traditional Gujarati folk bhajans.",
+      generation: 2,
+      avatarColor: "#B5542D",
+      parentIds: ["m_mohan", "m_kamla"],
+      spouseIds: [],
+      updatedAt: t2,
+      updatedBy: "Priya Patel"
+    },
+    {
+      id: "m_neel",
+      subTreeId: "desai-surat",
+      fullName: "Neel Joshi",
+      gujaratiName: "નીલ જોશી",
+      gender: "male",
+      birthDate: "1984-10-05",
+      birthPlace: "Surat, Gujarat",
+      currentCity: "Bengaluru, India",
+      bio: "Rohan's cousin on the Surat Desai side; industrial designer crafting sustainable bamboo furniture.",
+      generation: 3,
+      avatarColor: "#7A5C2E",
+      parentIds: ["m_hema"],
+      spouseIds: [],
+      updatedAt: t2,
+      updatedBy: "Priya Patel"
+    }
+  ];
+
+  const allSubTrees = [mainSubTree, mehtaSubTree, desaiSubTree];
+  const allMembers = [...mainWithBridges, ...gen3And4, ...mehtaMembers, ...desaiMembers];
 
   return {
     code: DEMO_FAMILY_CODE,
-    name: "Desai–Patel Parivar",
+    name: "Desai–Patel Samaj Grove",
     subNote: "Samaj · સમાજ",
-    ancestralGam: "Charotar · Anand & Vadodara, Gujarat",
+    ancestralGam: "Charotar · Anand, Vadodara & Surat",
     description:
-      "Sample 4-generation Gujarati heritage family tree spanning Anand, Ahmedabad, Surat, Vadodara, Mumbai, London, and Edison. Try switching roles or create your own Family Tree!",
+      "Sample 3-tree Gujarati Banyan Grove connecting the Desai–Patel Parivar (Anand) with the Mehta Parivar (Vadodara) and Desai Parivar (Surat) via glowing skybridges.",
     isSample: true,
     requireApprovalForEditors: false,
     masterPin: DEMO_MASTER_PIN,
     editorPin: DEMO_EDITOR_PIN,
     createdAt: t1,
+    subTrees: allSubTrees,
     members: allMembers,
     users: [
       {
@@ -326,6 +560,7 @@ export function createSeedFamily(): FamilyTreeRecord {
           type: "create_member",
           payload: {
             member: {
+              subTreeId: "main",
               fullName: "Veer Patel",
               gujaratiName: "વીર પટેલ",
               nickname: "Veeru",
@@ -355,9 +590,10 @@ export function createSeedFamily(): FamilyTreeRecord {
         authorName: "Harishbhai Patel",
         authorRole: "master",
         timestamp: t1,
-        summary: "Founding chronicle — Generations 1 & 2 from Anand, Surat, and London",
+        summary: "Founding chronicle — Anand Desai–Patel Generations 1 & 2",
         diff: computeMemberDiff([], gen1And2),
-        snapshot: structuredClone(gen1And2)
+        snapshot: structuredClone(gen1And2),
+        subTreesSnapshot: structuredClone([mainSubTree])
       },
       {
         id: "ver_2",
@@ -365,9 +601,10 @@ export function createSeedFamily(): FamilyTreeRecord {
         authorName: "Priya Patel",
         authorRole: "editor",
         timestamp: t2,
-        summary: "Added Generations 3 & 4 (Ahmedabad, Mumbai, London & Edison diaspora branches)",
+        summary: "Added Generations 3 & 4 + Mehta (Vadodara) & Desai (Surat) companion sub-trees",
         diff: computeMemberDiff(gen1And2, allMembers),
-        snapshot: structuredClone(allMembers)
+        snapshot: structuredClone(allMembers),
+        subTreesSnapshot: structuredClone(allSubTrees)
       }
     ]
   };

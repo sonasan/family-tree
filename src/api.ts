@@ -87,6 +87,36 @@ export const api = {
     );
   },
 
+  createSubTree(
+    code: string,
+    token: string,
+    payload: {
+      subTree: {
+        name: string;
+        gujaratiName?: string;
+        ancestralGam: string;
+        accentColor: string;
+      };
+      founderMember?: Omit<MemberNode, "id" | "updatedAt" | "updatedBy" | "subTreeId">;
+      bridgeFromMemberId?: string;
+      relationType?: RelationType;
+      forceProposal?: boolean;
+    }
+  ) {
+    return request<{
+      applied: boolean;
+      createdSubTreeId?: string;
+      createdMemberId?: string;
+      proposal?: ApprovalProposal;
+      version?: TreeVersion;
+      state: PublicFamilyState;
+    }>(`/api/families/${encodeURIComponent(code)}/subtrees`, {
+      method: "POST",
+      token,
+      body: payload
+    });
+  },
+
   addMember(
     code: string,
     token: string,

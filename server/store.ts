@@ -11,6 +11,7 @@ import type {
   PublicFamilyState,
   Role,
   SessionInfo,
+  SubTree,
   TreeVersion
 } from "../shared/types.js";
 import { createSeedFamily } from "./seed.js";
@@ -35,6 +36,25 @@ export function normalizeFamilyCode(raw: string): string {
     .replace(/[^A-Z0-9-]/g, "");
 }
 
+function ensureSubTreesMigrated(fam: FamilyTreeRecord): FamilyTreeRecord {
+  if (!Array.isArray(fam.subTrees) || fam.subTrees.length === 0) {
+    fam.subTrees = [
+      {
+        id: "main",
+        name: fam.name || "Main Parivar",
+        ancestralGam: fam.ancestralGam || "Gujarat",
+        accentColor: "#D4942A",
+        createdAt: fam.createdAt || new Date().toISOString()
+      }
+    ];
+  }
+  const primaryId = fam.subTrees[0].id;
+  for (const m of fam.members) {
+    if (!m.subTreeId) m.subTreeId = primaryId;
+  }
+  return fam;
+}
+
 export class FamilyStore {
   private filePath: string;
   private data: PersistedData;
@@ -52,6 +72,9 @@ export class FamilyStore {
         const parsed = JSON.parse(raw) as PersistedData;
         if (parsed && parsed.families && Object.keys(parsed.families).length > 0) {
           if (!parsed.sessions) parsed.sessions = {};
+          for (const key of Object.keys(parsed.families)) {
+            parsed.families[key] = ensureSubTreesMigrated(parsed.families[key]);
+          }
           return parsed;
         }
       }
@@ -91,10 +114,11 @@ export class FamilyStore {
     if (!fam) {
       throw new StoreError(`Family Code "${code}" was not found.`, 404);
     }
-    return fam;
+    return ensureSubTreesMigrated(fam);
   }
 
   toPublicState(fam: FamilyTreeRecord, presence: PresenceUser[] = []): PublicFamilyState {
+    ensureSubTreesMigrated(fam);
     return {
       code: fam.code,
       name: fam.name,
@@ -105,6 +129,7 @@ export class FamilyStore {
       requireApprovalForEditors: fam.requireApprovalForEditors,
       hasEditorPin: Boolean(fam.editorPin),
       createdAt: fam.createdAt,
+      subTrees: fam.subTrees,
       members: fam.members,
       users: fam.users,
       proposals: fam.proposals,
@@ -167,8 +192,17 @@ export class FamilyStore {
     const userId = this.makeId("usr");
     const founderMemberId = this.makeId("mem");
 
+    const mainSubTree: SubTree = {
+      id: "main",
+      name: input.name.trim(),
+      ancestralGam: input.ancestralGam?.trim() || "Gujarat",
+      accentColor: "#D4942A",
+      createdAt: now
+    };
+
     const founderMember = {
       id: founderMemberId,
+      subTreeId: "main",
       fullName: input.founderName.trim(),
       gujaratiName: input.founderGujaratiName?.trim() || undefined,
       birthDate: input.founderBirthDate?.trim() || undefined,
@@ -201,7 +235,8 @@ export class FamilyStore {
       timestamp: now,
       summary: `Founded ${input.name.trim()} chronicle`,
       diff: { added: [founderMember.fullName], modified: [], removed: [] },
-      snapshot: structuredClone([founderMember])
+      snapshot: structuredClone([founderMember]),
+      subTreesSnapshot: structuredClone([mainSubTree])
     };
 
     const record: FamilyTreeRecord = {
@@ -211,12 +246,13 @@ export class FamilyStore {
       ancestralGam: input.ancestralGam?.trim() || "Gujarat",
       description:
         input.description?.trim() ||
-        "Living Gujarati heritage family chronicle with collaborative approvals and version history.",
+        "Living Gujarati heritage family grove with collaborative approvals and version history.",
       isSample: false,
       requireApprovalForEditors: false,
       masterPin: input.masterPin.trim(),
       editorPin: input.editorPin?.trim() || undefined,
       createdAt: now,
+      subTrees: [mainSubTree],
       members: [founderMember],
       users: [founderUser],
       proposals: [],
@@ -265,7 +301,6 @@ export class FamilyStore {
     );
 
     if (user) {
-      // Upgrade or switch role if authorized by PIN (or demote to member)
       user.role = requestedRole;
       user.lastSeenAt = now;
     } else {
@@ -294,7 +329,6 @@ export class FamilyStore {
     if (user.role === "editor") {
       return !family.requireApprovalForEditors;
     }
-    // Sadasya (member) can directly edit their own claimed personal profile
     if (
       user.role === "member" &&
       action.type === "update_member" &&
@@ -313,6 +347,7 @@ export class FamilyStore {
     summary: string,
     prevMembers: FamilyTreeRecord["members"],
     nextMembers: FamilyTreeRecord["members"],
+    nextSubTrees: SubTree[],
     restoredFromVersion?: number
   ): TreeVersion {
     const versionNumber =
@@ -328,7 +363,8 @@ export class FamilyStore {
       summary,
       diff: computeMemberDiff(prevMembers, nextMembers),
       restoredFromVersion,
-      snapshot: structuredClone(nextMembers)
+      snapshot: structuredClone(nextMembers),
+      subTreesSnapshot: structuredClone(nextSubTrees)
     };
     family.versions.push(version);
     return version;
@@ -341,15 +377,29 @@ export class FamilyStore {
     summary: string,
     forceProposal = false
   ):
-    | { applied: true; version: TreeVersion; createdMemberId?: string }
+    | { applied: true; version: TreeVersion; createdMemberId?: string; createdSubTreeId?: string }
     | { applied: false; proposal: ApprovalProposal } {
     if (!forceProposal && this.canApplyDirectly(family, user, action)) {
       const prev = family.members;
-      const { members: next, createdMemberId } = applyProposalAction(prev, action, user.displayName);
+      const {
+        members: next,
+        subTrees: nextSubTrees,
+        createdMemberId,
+        createdSubTreeId
+      } = applyProposalAction(prev, action, user.displayName, family.subTrees);
       family.members = next;
-      const version = this.appendVersion(family, user.displayName, user.role, summary, prev, next);
+      family.subTrees = nextSubTrees;
+      const version = this.appendVersion(
+        family,
+        user.displayName,
+        user.role,
+        summary,
+        prev,
+        next,
+        nextSubTrees
+      );
       this.persist();
-      return { applied: true, version, createdMemberId };
+      return { applied: true, version, createdMemberId, createdSubTreeId };
     }
 
     const proposal: ApprovalProposal = {
@@ -384,8 +434,14 @@ export class FamilyStore {
     }
 
     const prev = family.members;
-    const { members: next } = applyProposalAction(prev, proposal.action, proposal.submittedByName);
+    const { members: next, subTrees: nextSubTrees } = applyProposalAction(
+      prev,
+      proposal.action,
+      proposal.submittedByName,
+      family.subTrees
+    );
     family.members = next;
+    family.subTrees = nextSubTrees;
 
     proposal.status = "approved";
     proposal.reviewedByName = master.displayName;
@@ -398,7 +454,8 @@ export class FamilyStore {
       master.role,
       proposal.summary,
       prev,
-      next
+      next,
+      nextSubTrees
     );
     this.persist();
     return { proposal, version };
@@ -442,16 +499,22 @@ export class FamilyStore {
       throw new StoreError("Version snapshot not found.", 404);
     }
     const prev = family.members;
-    const restored = structuredClone(target.snapshot);
-    family.members = restored;
+    const restoredMembers = structuredClone(target.snapshot);
+    const restoredSubTrees = target.subTreesSnapshot
+      ? structuredClone(target.subTreesSnapshot)
+      : structuredClone(family.subTrees);
+
+    family.members = restoredMembers;
+    family.subTrees = restoredSubTrees;
 
     const newVersion = this.appendVersion(
       family,
       master.displayName,
       master.role,
-      `Restored tree to v${target.versionNumber}: "${target.summary}"`,
+      `Restored grove to v${target.versionNumber}: "${target.summary}"`,
       prev,
-      restored,
+      restoredMembers,
+      restoredSubTrees,
       target.versionNumber
     );
     this.persist();
@@ -466,7 +529,6 @@ export class FamilyStore {
     if (member.claimedByUserId && member.claimedByUserId !== user.id) {
       throw new StoreError("This profile has already been claimed by another family member.", 409);
     }
-    // Unclaim previous node if user had one
     if (user.claimedMemberId && user.claimedMemberId !== memberId) {
       const prevNode = family.members.find((m) => m.id === user.claimedMemberId);
       if (prevNode && prevNode.claimedByUserId === user.id) {

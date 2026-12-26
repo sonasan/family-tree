@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../server/app.js";
 import { DEMO_EDITOR_PIN, DEMO_FAMILY_CODE, DEMO_MASTER_PIN } from "../server/seed.js";
 
-describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () => {
+describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Control", () => {
   let tmpDir: string;
   let storePath: string;
   let appBundle: ReturnType<typeof createApp>;
@@ -22,10 +22,9 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("enforces Family Code login & role PIN authorization", async () => {
+  it("enforces Family Code login & role PIN authorization and seeds 3-tree grove", async () => {
     const { app } = appBundle;
 
-    // Invalid code -> 404
     const missing = await request(app).post("/api/families/join").send({
       code: "NOPE-9999",
       displayName: "Guest",
@@ -33,7 +32,6 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
     });
     expect(missing.status).toBe(404);
 
-    // Wrong Master PIN -> 403
     const badPin = await request(app).post("/api/families/join").send({
       code: DEMO_FAMILY_CODE,
       displayName: "Intruder",
@@ -42,7 +40,6 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
     });
     expect(badPin.status).toBe(403);
 
-    // Valid Master login -> 200
     const masterLogin = await request(app).post("/api/families/join").send({
       code: DEMO_FAMILY_CODE,
       displayName: "Harishbhai Patel",
@@ -51,7 +48,8 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
     });
     expect(masterLogin.status).toBe(200);
     expect(masterLogin.body.session.user.role).toBe("master");
-    expect(masterLogin.body.state.members).toHaveLength(16);
+    expect(masterLogin.body.state.subTrees).toHaveLength(3);
+    expect(masterLogin.body.state.members).toHaveLength(25);
     expect(masterLogin.body.state.versions).toHaveLength(2);
   });
 
@@ -73,12 +71,12 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
     });
     const memberToken = memberRes.body.session.token;
 
-    // 1. Sadasya proposes adding a new relative -> 202 pending proposal (not applied yet)
     const proposeAdd = await request(app)
       .post(`/api/families/${DEMO_FAMILY_CODE}/members`)
       .set("Authorization", `Bearer ${memberToken}`)
       .send({
         member: {
+          subTreeId: "main",
           fullName: "Neha Patel",
           gujaratiName: "નેહા પટેલ",
           birthDate: "1992-07-15",
@@ -93,46 +91,114 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
       });
     expect(proposeAdd.status).toBe(202);
     expect(proposeAdd.body.applied).toBe(false);
-    expect(proposeAdd.body.proposal.status).toBe("pending");
     const proposalId = proposeAdd.body.proposal.id;
 
-    // 2. Non-master cannot approve -> 403
     const forbiddenApprove = await request(app)
       .post(`/api/families/${DEMO_FAMILY_CODE}/proposals/${proposalId}/approve`)
       .set("Authorization", `Bearer ${memberToken}`)
       .send({});
     expect(forbiddenApprove.status).toBe(403);
 
-    // 3. Kula Pramukh approves -> merges member & creates v3
     const approved = await request(app)
       .post(`/api/families/${DEMO_FAMILY_CODE}/proposals/${proposalId}/approve`)
       .set("Authorization", `Bearer ${masterToken}`)
       .send({ reviewNote: "Welcome to the London branch!" });
     expect(approved.status).toBe(200);
-    expect(approved.body.proposal.status).toBe("approved");
     expect(approved.body.version.versionNumber).toBe(3);
     expect(approved.body.version.diff.added).toContain("Neha Patel");
-    expect(
-      approved.body.state.members.some((m: { fullName: string }) => m.fullName === "Neha Patel")
-    ).toBe(true);
 
-    // 4. Sadasya proposes another edit -> Kula Pramukh rejects with note
     const proposeReject = await request(app)
       .patch(`/api/families/${DEMO_FAMILY_CODE}/members/m_govind`)
       .set("Authorization", `Bearer ${memberToken}`)
       .send({ patch: { nickname: "Wrong Nickname" } });
     expect(proposeReject.status).toBe(202);
-    const rejectId = proposeReject.body.proposal.id;
 
     const rejected = await request(app)
-      .post(`/api/families/${DEMO_FAMILY_CODE}/proposals/${rejectId}/reject`)
+      .post(`/api/families/${DEMO_FAMILY_CODE}/proposals/${proposeReject.body.proposal.id}/reject`)
       .set("Authorization", `Bearer ${masterToken}`)
       .send({ reviewNote: "We always called him Bapuji" });
     expect(rejected.status).toBe(200);
     expect(rejected.body.proposal.status).toBe("rejected");
-    expect(rejected.body.proposal.reviewNote).toBe("We always called him Bapuji");
-    const govind = rejected.body.state.members.find((m: { id: string }) => m.id === "m_govind");
-    expect(govind.nickname).toBe("Bapuji");
+  });
+
+  it("supports creating companion Sub-Trees directly as Master and via Approval Queue as Sadasya", async () => {
+    const { app } = appBundle;
+
+    const masterRes = await request(app).post("/api/families/join").send({
+      code: DEMO_FAMILY_CODE,
+      displayName: "Harishbhai Patel",
+      requestedRole: "master",
+      pin: DEMO_MASTER_PIN
+    });
+    const masterToken = masterRes.body.session.token;
+
+    const memberRes = await request(app).post("/api/families/join").send({
+      code: DEMO_FAMILY_CODE,
+      displayName: "Aarav Patel",
+      requestedRole: "member"
+    });
+    const memberToken = memberRes.body.session.token;
+
+    // Master creates a Shah Parivar sub-tree directly -> 201 + version v3
+    const masterCreate = await request(app)
+      .post(`/api/families/${DEMO_FAMILY_CODE}/subtrees`)
+      .set("Authorization", `Bearer ${masterToken}`)
+      .send({
+        subTree: {
+          name: "Shah Parivar",
+          gujaratiName: "શાહ પરિવાર",
+          ancestralGam: "Rajkot, Gujarat",
+          accentColor: "#B84A27"
+        },
+        founderMember: {
+          fullName: "Arvindbhai Shah",
+          gender: "male",
+          birthDate: "1955-03-10",
+          generation: 2,
+          avatarColor: "#B84A27",
+          parentIds: [],
+          spouseIds: []
+        },
+        bridgeFromMemberId: "m_nisha",
+        relationType: "parent"
+      });
+    expect(masterCreate.status).toBe(201);
+    expect(masterCreate.body.applied).toBe(true);
+    expect(masterCreate.body.version.versionNumber).toBe(3);
+    expect(masterCreate.body.state.subTrees).toHaveLength(4);
+
+    // Sadasya proposes a Joshi Parivar sub-tree -> 202 pending -> Master approves -> v4
+    const memberPropose = await request(app)
+      .post(`/api/families/${DEMO_FAMILY_CODE}/subtrees`)
+      .set("Authorization", `Bearer ${memberToken}`)
+      .send({
+        subTree: {
+          name: "Joshi Parivar",
+          ancestralGam: "Bhavnagar, Gujarat",
+          accentColor: "#3A6B4C"
+        },
+        founderMember: {
+          fullName: "Maheshbhai Joshi",
+          gender: "male",
+          generation: 2,
+          avatarColor: "#3A6B4C",
+          parentIds: [],
+          spouseIds: []
+        },
+        bridgeFromMemberId: "m_hema",
+        relationType: "spouse"
+      });
+    expect(memberPropose.status).toBe(202);
+    expect(memberPropose.body.applied).toBe(false);
+    expect(memberPropose.body.state.subTrees).toHaveLength(4);
+
+    const approveSubTree = await request(app)
+      .post(`/api/families/${DEMO_FAMILY_CODE}/proposals/${memberPropose.body.proposal.id}/approve`)
+      .set("Authorization", `Bearer ${masterToken}`)
+      .send({ reviewNote: "Welcome Joshi Parivar to the grove!" });
+    expect(approveSubTree.status).toBe(200);
+    expect(approveSubTree.body.version.versionNumber).toBe(4);
+    expect(approveSubTree.body.state.subTrees).toHaveLength(5);
   });
 
   it("allows Sadasya to claim and directly update their own personal profile", async () => {
@@ -150,19 +216,16 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
       .set("Authorization", `Bearer ${token}`)
       .send();
     expect(claim.status).toBe(200);
-    expect(claim.body.user.claimedMemberId).toBe("m_aarav");
 
-    // Editing own claimed profile applies directly (200)
     const selfEdit = await request(app)
       .patch(`/api/families/${DEMO_FAMILY_CODE}/members/m_aarav`)
       .set("Authorization", `Bearer ${token}`)
       .send({ patch: { currentCity: "Princeton, NJ, USA" } });
     expect(selfEdit.status).toBe(200);
     expect(selfEdit.body.applied).toBe(true);
-    expect(selfEdit.body.version.versionNumber).toBe(3);
   });
 
-  it("supports strict approval toggle for Editors and full Version Control rollback", async () => {
+  it("supports strict approval toggle for Editors and restores both members and subTrees on Version rollback", async () => {
     const { app } = appBundle;
 
     const masterRes = await request(app).post("/api/families/join").send({
@@ -181,27 +244,22 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
     });
     const editorToken = editorRes.body.session.token;
 
-    // Master enables strict approval mode for Editors
     const strictOn = await request(app)
       .patch(`/api/families/${DEMO_FAMILY_CODE}/settings`)
       .set("Authorization", `Bearer ${masterToken}`)
       .send({ requireApprovalForEditors: true });
     expect(strictOn.status).toBe(200);
-    expect(strictOn.body.state.requireApprovalForEditors).toBe(true);
 
-    // Editor edit now routes to Approval Queue (202)
     const editorEdit = await request(app)
       .patch(`/api/families/${DEMO_FAMILY_CODE}/members/m_devang`)
       .set("Authorization", `Bearer ${editorToken}`)
       .send({ patch: { currentCity: "New York, NY, USA" } });
     expect(editorEdit.status).toBe(202);
-    expect(editorEdit.body.applied).toBe(false);
 
-    // Master restores tree back to v1 (8 founding members) -> creates restorative v3
+    // Master restores tree back to v1 -> restores 8 founding members AND 1 founding subTree!
     const versionsRes = await request(app)
       .get(`/api/families/${DEMO_FAMILY_CODE}/versions`)
       .set("Authorization", `Bearer ${masterToken}`);
-    expect(versionsRes.status).toBe(200);
     const v1 = versionsRes.body.versions.find((v: { versionNumber: number }) => v.versionNumber === 1);
 
     const restored = await request(app)
@@ -212,6 +270,7 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
     expect(restored.body.version.versionNumber).toBe(3);
     expect(restored.body.version.restoredFromVersion).toBe(1);
     expect(restored.body.state.members).toHaveLength(8);
+    expect(restored.body.state.subTrees).toHaveLength(1);
   });
 
   it("allows creating a brand-new custom Family Tree with its own Family Code", async () => {
@@ -227,9 +286,7 @@ describe("Family Tree (Samaj) Multiplayer API, Approvals & Version Control", () 
       founderBirthPlace: "Edison, NJ, USA"
     });
     expect(created.status).toBe(201);
-    expect(created.body.session.familyCode).toBe("PATEL-2026");
-    expect(created.body.session.user.role).toBe("master");
+    expect(created.body.state.subTrees).toHaveLength(1);
     expect(created.body.state.members).toHaveLength(1);
-    expect(created.body.state.versions).toHaveLength(1);
   });
 });

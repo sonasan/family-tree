@@ -6,6 +6,9 @@ An all-3D interactive **Gujarati Banyan Treehouse Village (*Vata Vriksha*)** mul
 
 ## Highlights
 
+- **Sacred Banyan Grove (*Vat-Van*) & Companion Sub-Trees (*Shakha / Parivar*):**
+  - Supports multiple connected family sub-trees (such as in-law *Mosal / Sasural* families or married-off branch families), each growing as its own full 3D Banyan tree with a carved courtyard banner and accent-inlaid *chabutra*, connected across the grove by **glowing wooden-plank & fairy-light Skybridges** and earthen courtyard pathways.
+  - Includes a floating **Grove Switcher** to frame the Whole Grove or fly smoothly to any individual Parivar tree, plus **`+ Sub-Tree`** creation (with full Kula Pramukh approvals and version-snapshot rollback).
 - **All-3D Living Treehouse World (Three.js):**
   - Every family member inhabits a handcrafted miniature **3D Gujarati Haveli / Jharokha Treehouse** perched on the branches of a sacred Banyan Tree of Life (*Vata Vriksha*)—complete with teak decks & railings, warm amber glowing windows, tiered heritage roofs (*kalash* spires), dangling lanterns, aerial banyan roots (*vad-vayi*), and wooden-plank rope suspension bridges strung with fairy lights connecting married couples.
   - Floating compact heritage nameplates hover cleanly above each roof; clicking any treehouse or nameplate smoothly flies the camera up to that pavilion and opens their Profile Drawer, while kinship traces illuminate golden sap trails along the connecting wooden branches.

@@ -37,7 +37,6 @@ export function createApp(options?: { storePath?: string }) {
     res.json({ ok: true, app: "Family Tree · Samaj", timestamp: new Date().toISOString() });
   });
 
-  // Create a brand-new family tree
   app.post("/api/families", (req, res, next) => {
     try {
       const { session, family } = store.createFamily(req.body);
@@ -50,7 +49,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Join an existing family tree by Family Code
   app.post("/api/families/join", (req, res, next) => {
     try {
       const { session, family } = store.joinFamily(req.body);
@@ -63,7 +61,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Get full family state
   app.get("/api/families/:code", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -76,7 +73,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Update family settings (Master only)
   app.patch("/api/families/:code/settings", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -88,7 +84,64 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Add a member (direct if permitted, else submits approval proposal)
+  // Create a new connected Sub-Tree (Shakha / Parivar)
+  app.post("/api/families/:code/subtrees", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const { subTree, founderMember, bridgeFromMemberId, relationType, forceProposal } = req.body;
+      if (!subTree?.name?.trim()) {
+        throw new StoreError("Sub-tree family name is required.", 400);
+      }
+
+      const bridgeMember = bridgeFromMemberId
+        ? family.members.find((m) => m.id === bridgeFromMemberId)
+        : undefined;
+      const summary = bridgeMember
+        ? `Plant sub-tree "${subTree.name.trim()}" (${subTree.ancestralGam?.trim() || "Gujarat"}) bridged to ${bridgeMember.fullName}`
+        : `Plant sub-tree "${subTree.name.trim()}" (${subTree.ancestralGam?.trim() || "Gujarat"})`;
+
+      const action: ProposalAction = {
+        type: "create_subtree",
+        payload: {
+          subTree: {
+            name: subTree.name.trim(),
+            gujaratiName: subTree.gujaratiName?.trim() || undefined,
+            ancestralGam: subTree.ancestralGam?.trim() || "Gujarat",
+            accentColor: subTree.accentColor || "#1F6E6C",
+            parentSubTreeId: bridgeMember?.subTreeId || family.subTrees[0]?.id || "main"
+          },
+          founderMember: founderMember?.fullName?.trim()
+            ? {
+                fullName: founderMember.fullName.trim(),
+                gujaratiName: founderMember.gujaratiName?.trim() || undefined,
+                gender: founderMember.gender,
+                birthDate: founderMember.birthDate?.trim() || undefined,
+                birthPlace:
+                  founderMember.birthPlace?.trim() || subTree.ancestralGam?.trim() || undefined,
+                currentCity: founderMember.currentCity?.trim() || undefined,
+                bio: founderMember.bio?.trim() || undefined,
+                generation: Number(founderMember.generation) || 1,
+                avatarColor: founderMember.avatarColor || subTree.accentColor || "#1F6E6C",
+                parentIds: [],
+                spouseIds: []
+              }
+            : undefined,
+          bridgeFromMemberId: bridgeMember?.id,
+          relationType: bridgeMember ? relationType || "spouse" : undefined
+        }
+      };
+
+      const result = store.executeOrPropose(family, user, action, summary, Boolean(forceProposal));
+      broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
+      res.status(result.applied ? 201 : 202).json({
+        ...result,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.post("/api/families/:code/members", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -108,6 +161,7 @@ export function createApp(options?: { storePath?: string }) {
         type: "create_member",
         payload: {
           member: {
+            subTreeId: member.subTreeId || linkedTarget?.subTreeId || family.subTrees[0]?.id || "main",
             fullName: member.fullName.trim(),
             gujaratiName: member.gujaratiName?.trim() || undefined,
             nickname: member.nickname?.trim() || undefined,
@@ -138,7 +192,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Update member profile
   app.patch("/api/families/:code/members/:memberId", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -165,7 +218,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Delete member
   app.delete("/api/families/:code/members/:memberId", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -189,7 +241,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Link relationship
   app.post("/api/families/:code/relations", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -224,7 +275,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Unlink relationship
   app.delete("/api/families/:code/relations", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -255,7 +305,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Claim a node as personal profile
   app.post("/api/families/:code/members/:memberId/claim", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -270,7 +319,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Update member role (Master only)
   app.patch("/api/families/:code/users/:userId/role", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -289,7 +337,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Explicit proposal submission
   app.post("/api/families/:code/proposals", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -308,7 +355,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Approve proposal (Master only)
   app.post("/api/families/:code/proposals/:proposalId/approve", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -329,7 +375,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Reject proposal (Master only)
   app.post("/api/families/:code/proposals/:proposalId/reject", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -349,7 +394,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Version history
   app.get("/api/families/:code/versions", (req, res, next) => {
     try {
       const { family } = store.authenticate(extractToken(req), req.params.code);
@@ -359,7 +403,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Restore version (Master only)
   app.post("/api/families/:code/versions/:versionId/restore", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -374,7 +417,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Presence heartbeat/update
   app.post("/api/families/:code/presence", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -388,7 +430,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Real-time Server-Sent Events stream
   app.get("/api/families/:code/events", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
@@ -410,7 +451,6 @@ export function createApp(options?: { storePath?: string }) {
         res
       });
 
-      // Send initial snapshot
       res.write(
         `event: connected\ndata: ${JSON.stringify({
           clientId,
@@ -426,7 +466,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Serve built frontend in production
   const distDir = path.resolve(process.cwd(), "dist");
   if (process.env.NODE_ENV === "production" && fs.existsSync(distDir)) {
     app.use(express.static(distDir));
@@ -435,7 +474,6 @@ export function createApp(options?: { storePath?: string }) {
     });
   }
 
-  // Error handler
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof StoreError) {
       res.status(err.status).json({ error: err.message });

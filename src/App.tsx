@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Plus, Trees } from "lucide-react";
 import { computeTreeLayout } from "../shared/genealogy.js";
 import type {
   FamilyUser,
@@ -15,6 +16,7 @@ import { EntryPortal } from "./components/EntryPortal.js";
 import { KinshipModal } from "./components/KinshipModal.js";
 import { ProfileDrawer } from "./components/ProfileDrawer.js";
 import { SettingsModal } from "./components/SettingsModal.js";
+import { SubTreeModal } from "./components/SubTreeModal.js";
 import { TopBar } from "./components/TopBar.js";
 import { TreeView3D } from "./components/TreeView3D.js";
 import { VersionsDrawer } from "./components/VersionsDrawer.js";
@@ -32,8 +34,11 @@ export function App() {
   });
   const [state, setState] = useState<PublicFamilyState | null>(null);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [focusedSubTreeId, setFocusedSubTreeId] = useState<string | "all">("all");
   const [activeDrawer, setActiveDrawer] = useState<"none" | "approvals" | "versions">("none");
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showSubTreeModal, setShowSubTreeModal] = useState(false);
+  const [subTreeBridgeMemberId, setSubTreeBridgeMemberId] = useState<string | undefined>(undefined);
   const [showKinshipModal, setShowKinshipModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -97,6 +102,7 @@ export function App() {
     setSession(newSession);
     setState(initialState);
     setSelectedMemberId(null);
+    setFocusedSubTreeId("all");
     setActiveDrawer("none");
     showToast(`Welcome to ${initialState.name}, ${newSession.user.displayName}!`);
   };
@@ -106,12 +112,13 @@ export function App() {
     setSession(null);
     setState(null);
     setSelectedMemberId(null);
+    setFocusedSubTreeId("all");
     setHighlightedPathIds([]);
   };
 
   const layout = useMemo(() => {
-    return computeTreeLayout(state?.members ?? []);
-  }, [state?.members]);
+    return computeTreeLayout(state?.members ?? [], state?.subTrees ?? []);
+  }, [state?.members, state?.subTrees]);
 
   const matchingIds = useMemo(() => {
     if (!state) return null;
@@ -189,11 +196,73 @@ export function App() {
         onLogout={handleLogout}
       />
 
-      {/* Full-Screen 3D Treehouse World */}
+      {/* Full-Screen 3D Banyan Grove World */}
       <main className="relative flex-1 flex overflow-hidden">
+        {/* Floating Grove Switcher Bar */}
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[92vw] overflow-x-auto flex items-center gap-1.5 rounded-full bg-[#170F1E]/90 border border-[#D4942A]/40 backdrop-blur-md px-2 py-1.5 shadow-2xl">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMemberId(null);
+              setFocusedSubTreeId("all");
+            }}
+            className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+              focusedSubTreeId === "all" && !selectedMemberId
+                ? "bg-gradient-to-r from-[#C4811E] to-[#E2A53B] text-[#1A1020] shadow"
+                : "text-[#E6C687] hover:text-white hover:bg-white/5"
+            }`}
+          >
+            <Trees className="w-3.5 h-3.5" />
+            Whole Grove ({state.subTrees.length})
+          </button>
+
+          {state.subTrees.map((st) => {
+            const count = state.members.filter(
+              (m) => (m.subTreeId || state.subTrees[0]?.id) === st.id
+            ).length;
+            const active = focusedSubTreeId === st.id && !selectedMemberId;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => {
+                  setSelectedMemberId(null);
+                  setFocusedSubTreeId(st.id);
+                }}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer border ${
+                  active
+                    ? "bg-[#2C1C38] border-[#F0B94B] text-[#FAF3E6]"
+                    : "border-transparent text-[#E6C687]/85 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: st.accentColor }}
+                />
+                <span className="truncate max-w-[140px]">{st.name}</span>
+                <span className="text-[10px] opacity-65">({count})</span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => {
+              setSubTreeBridgeMemberId(undefined);
+              setShowSubTreeModal(true);
+            }}
+            className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-[#F5CE75] bg-[#D4942A]/18 hover:bg-[#D4942A]/30 border border-[#D4942A]/45 flex items-center gap-1 transition cursor-pointer"
+            title="Plant a new companion family sub-tree (Mosal / Sasural / Branch)"
+          >
+            <Plus className="w-3 h-3" />
+            Sub-Tree
+          </button>
+        </div>
+
         <TreeView3D
           layout={layout}
           selectedMemberId={selectedMemberId}
+          focusedSubTreeId={focusedSubTreeId}
           claimedMemberId={currentUser.claimedMemberId}
           highlightedIds={highlightedSet}
           matchingIds={matchingIds}
@@ -201,10 +270,14 @@ export function App() {
             setActiveDrawer("none");
             setSelectedMemberId(id);
           }}
+          onFocusSubTree={(stId) => {
+            setSelectedMemberId(null);
+            setFocusedSubTreeId(stId);
+          }}
         />
 
         {highlightedPathIds.length > 0 && (
-          <div className="absolute top-4 left-5 z-20 rounded-full bg-[#9E2A2B]/90 border border-[#F0B94B] px-3.5 py-1.5 text-xs text-[#FAF3E6] flex items-center gap-2 shadow-lg">
+          <div className="absolute top-16 left-5 z-20 rounded-full bg-[#9E2A2B]/90 border border-[#F0B94B] px-3.5 py-1.5 text-xs text-[#FAF3E6] flex items-center gap-2 shadow-lg">
             <span>Kinship trail glowing ({highlightedPathIds.length} treehouses)</span>
             <button
               type="button"
@@ -223,6 +296,10 @@ export function App() {
             currentUser={currentUser}
             onClose={() => setSelectedMemberId(null)}
             onSelectMember={(id) => setSelectedMemberId(id)}
+            onBranchSubTree={(memberId) => {
+              setSubTreeBridgeMemberId(memberId);
+              setShowSubTreeModal(true);
+            }}
             onClaimProfile={(memberId) =>
               runAction(async () => {
                 const res = await api.claimProfile(session.familyCode, session.token, memberId);
@@ -340,7 +417,7 @@ export function App() {
                   versionId
                 );
                 setState(res.state);
-                showToast(`Restored snapshot as v${res.version.versionNumber}.`);
+                showToast(`Restored grove snapshot as v${res.version.versionNumber}.`);
               })
             }
           />
@@ -367,6 +444,30 @@ export function App() {
                 res.applied
                   ? `Built treehouse for ${member.fullName} (v${res.version?.versionNumber}).`
                   : `Proposal to add ${member.fullName} sent for approval.`
+              );
+            })
+          }
+        />
+      )}
+
+      {showSubTreeModal && (
+        <SubTreeModal
+          state={state}
+          currentUser={currentUser}
+          defaultBridgeMemberId={subTreeBridgeMemberId}
+          onClose={() => setShowSubTreeModal(false)}
+          onSubmit={(payload) =>
+            runAction(async () => {
+              const res = await api.createSubTree(session.familyCode, session.token, payload);
+              setState(res.state);
+              if (res.applied && res.createdSubTreeId) {
+                setSelectedMemberId(null);
+                setFocusedSubTreeId(res.createdSubTreeId);
+              }
+              showToast(
+                res.applied
+                  ? `Planted ${payload.subTree.name} Banyan tree (v${res.version?.versionNumber})!`
+                  : `Sub-tree proposal for ${payload.subTree.name} sent to Kula Pramukh.`
               );
             })
           }

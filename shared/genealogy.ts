@@ -1,11 +1,14 @@
 import type {
   ComputedTreeLayout,
+  CrossTreeBridge,
   KinshipResult,
   KinshipStep,
   LayoutNode,
   MemberNode,
   ProposalAction,
   RelationType,
+  SubTree,
+  TreeCenterInfo,
   TreeEdge,
   VersionDiff
 } from "./types.js";
@@ -68,34 +71,35 @@ export function getSiblingsOf(members: MemberNode[], memberId: string): MemberNo
   );
 }
 
-/**
- * Computes deterministic 2D and 3D coordinates for the living Tree of Life.
- * Ancestors (Gen 1) anchor at the lower trunk crown and younger generations grow
- * upward and fan outward into a wide, arched canopy.
- */
-export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
-  if (members.length === 0) {
+interface LocalSubTreeLayout {
+  subTree: SubTree;
+  nodes: LayoutNode[];
+  radius: number;
+  height: number;
+  minGen: number;
+}
+
+function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]): LocalSubTreeLayout {
+  if (treeMembers.length === 0) {
     return {
+      subTree,
       nodes: [],
-      nodeMap: {},
-      parentChildEdges: [],
-      spouseEdges: [],
-      generations: [],
-      bounds2d: { minX: 0, maxX: 0, minY: 0, maxY: 0, width: 0, height: 0 }
+      radius: 7,
+      height: 8,
+      minGen: 1
     };
   }
 
-  const byId = new Map(members.map((m) => [m.id, m]));
-  const generations = Array.from(new Set(members.map((m) => m.generation))).sort((a, b) => a - b);
+  const byId = new Map(treeMembers.map((m) => [m.id, m]));
+  const generations = Array.from(new Set(treeMembers.map((m) => m.generation))).sort((a, b) => a - b);
   const totalGens = generations.length;
+  const minGen = generations[0] ?? 1;
 
-  // Track placed x2d positions per member so upper boughs align cleanly above parents
   const placedX = new Map<string, number>();
-  const layoutNodes: LayoutNode[] = [];
-  const nodeMap: Record<string, LayoutNode> = {};
+  const localNodes: LayoutNode[] = [];
 
   generations.forEach((gen, genIdx) => {
-    const genMembers = members.filter((m) => m.generation === gen);
+    const genMembers = treeMembers.filter((m) => m.generation === gen);
     const visited = new Set<string>();
     const units: MemberNode[][] = [];
 
@@ -141,7 +145,6 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
       return a[0].fullName.localeCompare(b[0].fullName);
     });
 
-    // Wider organic spread in upper canopy tiers
     const tierSpreadBoost = genIdx === 0 ? 1.0 : 1.0 + Math.min(genIdx, 3) * 0.08;
     const cardSpacing = Math.round(CARD_SPACING_X * tierSpreadBoost);
     const unitWidths = units.map((u) =>
@@ -150,10 +153,7 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
     const totalWidth = unitWidths.reduce((sum, w) => sum + w, 0);
     let cursorX = -totalWidth / 2;
 
-    // 2D grows UPWARD: eldest generation sits at bottom (largest y2d), youngest at top (y2d = 0)
     const y2d = (totalGens - 1 - genIdx) * GEN_SPACING_Y;
-
-    // 3D grows UPWARD from trunk crown (-1.2) into the blooming canopy (+10+)
     const baseY3d = -0.4 + genIdx * 5.2;
 
     const flatMembers: MemberNode[] = [];
@@ -176,7 +176,6 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
     });
 
     const maxAbsX = Math.max(1, ...memberXs.map((x) => Math.abs(x)));
-    // Organic 3D crown arch: wider radial depth in upper generations
     const crownRadius = 2.0 + genIdx * 2.2;
 
     flatMembers.forEach((member, idx) => {
@@ -185,63 +184,227 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
 
       const x3d = x2d * 0.022;
       const norm = x2d / (maxAbsX + 260);
-      // Slight dome lift in the center of upper tiers like a real Banyan crown
       const domeLift = genIdx > 0 ? Math.cos(norm * Math.PI * 0.5) * 0.85 : 0;
       const y3d = baseY3d + domeLift;
-      // Gentle amphitheater arc curving subtly forward at the edges so every card is clear
       const z3d =
         Math.cos(norm * Math.PI * 0.72) * crownRadius -
         crownRadius * 0.55 +
         (genIdx % 2 === 0 ? 0.35 : -0.35);
 
-      const node: LayoutNode = {
+      localNodes.push({
         member,
+        subTreeId: subTree.id,
         x2d,
         y2d,
         x3d,
         y3d,
         z3d,
         slotIndex: idx
-      };
-      layoutNodes.push(node);
-      nodeMap[member.id] = node;
+      });
     });
   });
 
+  const maxAbsX3d = Math.max(4.5, ...localNodes.map((n) => Math.abs(n.x3d)));
+  const maxY3d = Math.max(6, ...localNodes.map((n) => n.y3d));
+
+  return {
+    subTree,
+    nodes: localNodes,
+    radius: maxAbsX3d + 4.8,
+    height: maxY3d + 5.5,
+    minGen
+  };
+}
+
+/**
+ * Computes deterministic 3D Banyan Grove (Vat-Van) coordinates across one or more
+ * connected family sub-trees, guaranteeing generous clearance between canopies and
+ * identifying cross-tree skybridges.
+ */
+export function computeTreeLayout(
+  members: MemberNode[],
+  subTreesInput?: SubTree[]
+): ComputedTreeLayout {
+  if (members.length === 0 && (!subTreesInput || subTreesInput.length === 0)) {
+    return {
+      nodes: [],
+      nodeMap: {},
+      parentChildEdges: [],
+      spouseEdges: [],
+      localParentChildEdges: [],
+      localSpouseEdges: [],
+      crossTreeBridges: [],
+      treeCenters: {},
+      generations: [],
+      bounds2d: { minX: 0, maxX: 0, minY: 0, maxY: 0, width: 0, height: 0 }
+    };
+  }
+
+  const defaultMain: SubTree = {
+    id: "main",
+    name: "Main Parivar",
+    ancestralGam: "Gujarat",
+    accentColor: "#D4942A",
+    createdAt: new Date(0).toISOString()
+  };
+
+  const subTrees: SubTree[] =
+    subTreesInput && subTreesInput.length > 0 ? [...subTreesInput] : [defaultMain];
+  const validSubTreeIds = new Set(subTrees.map((s) => s.id));
+  const primaryId = subTrees[0].id;
+
+  // Group members by subTreeId (defaulting to primaryId)
+  const membersByTree = new Map<string, MemberNode[]>();
+  for (const st of subTrees) membersByTree.set(st.id, []);
+  for (const m of members) {
+    const tid = m.subTreeId && validSubTreeIds.has(m.subTreeId) ? m.subTreeId : primaryId;
+    membersByTree.get(tid)!.push(m);
+  }
+
+  // Compute local layout for each sub-tree
+  const localLayouts = subTrees.map((st) =>
+    computeLocalSubTreeLayout(st, membersByTree.get(st.id) ?? [])
+  );
+  const mainLocal = localLayouts[0];
+  const secondaryLocals = localLayouts.slice(1);
+
+  // Place main tree at (0, 0) and arrange companion sub-trees in an organic non-overlapping grove arc
+  const treeCenters: Record<string, TreeCenterInfo> = {};
+  treeCenters[mainLocal.subTree.id] = {
+    x: 0,
+    z: 0,
+    radius: mainLocal.radius,
+    height: mainLocal.height,
+    minGen: mainLocal.minGen,
+    memberCount: mainLocal.nodes.length,
+    subTree: mainLocal.subTree
+  };
+
+  const secCount = secondaryLocals.length;
+  secondaryLocals.forEach((sec, idx) => {
+    const clearance = Math.max(26, mainLocal.radius + sec.radius + 9.5);
+    let x = 0;
+    let z = 0;
+
+    if (secCount === 1) {
+      x = clearance;
+      z = -4;
+    } else if (secCount === 2) {
+      // Symmetrical flanking Banyan trees so all 3 trees & skybridges shine panoramically
+      x = idx === 0 ? -clearance : clearance;
+      z = idx === 0 ? -5.5 : -4.5;
+    } else {
+      // Wide grove ring around the main Banyan
+      const angle = -Math.PI * 0.85 + (idx / Math.max(1, secCount - 1)) * Math.PI * 1.7;
+      const ringDist = Math.max(clearance, 32 + secCount * 2.2);
+      x = Math.sin(angle) * ringDist;
+      z = -Math.cos(angle) * ringDist * 0.65 - 4;
+    }
+
+    treeCenters[sec.subTree.id] = {
+      x,
+      z,
+      radius: sec.radius,
+      height: sec.height,
+      minGen: sec.minGen,
+      memberCount: sec.nodes.length,
+      subTree: sec.subTree
+    };
+  });
+
+  // Translate local nodes into world grove coordinates
+  const layoutNodes: LayoutNode[] = [];
+  const nodeMap: Record<string, LayoutNode> = {};
+
+  for (const local of localLayouts) {
+    const center = treeCenters[local.subTree.id];
+    for (const ln of local.nodes) {
+      const worldNode: LayoutNode = {
+        ...ln,
+        x3d: ln.x3d + center.x,
+        z3d: ln.z3d + center.z
+      };
+      layoutNodes.push(worldNode);
+      nodeMap[worldNode.member.id] = worldNode;
+    }
+  }
+
+  const byId = new Map(members.map((m) => [m.id, m]));
   const parentChildEdges: TreeEdge[] = [];
   const spouseEdges: TreeEdge[] = [];
+  const localParentChildEdges: TreeEdge[] = [];
+  const localSpouseEdges: TreeEdge[] = [];
+  const crossTreeBridges: CrossTreeBridge[] = [];
   const spousePairSeen = new Set<string>();
+  const crossPairSeen = new Set<string>();
 
   for (const m of members) {
+    const mNode = nodeMap[m.id];
+    const mTree = mNode?.subTreeId ?? primaryId;
+
     for (const pid of m.parentIds) {
-      if (byId.has(pid)) {
-        parentChildEdges.push({
-          id: `pc:${pid}->${m.id}`,
-          fromId: pid,
-          toId: m.id,
-          kind: "parent-child"
-        });
-      }
-    }
-    for (const sid of m.spouseIds) {
-      if (byId.has(sid)) {
-        const key = [m.id, sid].sort().join("--");
-        if (!spousePairSeen.has(key)) {
-          spousePairSeen.add(key);
-          spouseEdges.push({
-            id: `sp:${key}`,
-            fromId: m.id,
-            toId: sid,
-            kind: "spouse"
+      if (!byId.has(pid)) continue;
+      const pTree = nodeMap[pid]?.subTreeId ?? primaryId;
+      const edge: TreeEdge = {
+        id: `pc:${pid}->${m.id}`,
+        fromId: pid,
+        toId: m.id,
+        kind: "parent-child",
+        subTreeId: pTree === mTree ? mTree : undefined
+      };
+      parentChildEdges.push(edge);
+      if (pTree === mTree) {
+        localParentChildEdges.push(edge);
+      } else {
+        const key = [pid, m.id].sort().join("--");
+        if (!crossPairSeen.has(key)) {
+          crossPairSeen.add(key);
+          crossTreeBridges.push({
+            id: `bridge:pc:${pid}->${m.id}`,
+            fromId: pid,
+            toId: m.id,
+            fromSubTreeId: pTree,
+            toSubTreeId: mTree,
+            kind: "parent-child"
           });
         }
       }
     }
+
+    for (const sid of m.spouseIds) {
+      if (!byId.has(sid)) continue;
+      const key = [m.id, sid].sort().join("--");
+      if (spousePairSeen.has(key)) continue;
+      spousePairSeen.add(key);
+
+      const sTree = nodeMap[sid]?.subTreeId ?? primaryId;
+      const edge: TreeEdge = {
+        id: `sp:${key}`,
+        fromId: m.id,
+        toId: sid,
+        kind: "spouse",
+        subTreeId: sTree === mTree ? mTree : undefined
+      };
+      spouseEdges.push(edge);
+      if (sTree === mTree) {
+        localSpouseEdges.push(edge);
+      } else if (!crossPairSeen.has(key)) {
+        crossPairSeen.add(key);
+        crossTreeBridges.push({
+          id: `bridge:sp:${key}`,
+          fromId: m.id,
+          toId: sid,
+          fromSubTreeId: mTree,
+          toSubTreeId: sTree,
+          kind: "spouse"
+        });
+      }
+    }
   }
 
-  const xs = layoutNodes.map((n) => n.x2d);
-  const ys = layoutNodes.map((n) => n.y2d);
-  // Generous padding for illustrated canopy foliage at top/sides and trunk + roots at bottom
+  const generations = Array.from(new Set(members.map((m) => m.generation))).sort((a, b) => a - b);
+  const xs = layoutNodes.length > 0 ? layoutNodes.map((n) => n.x2d) : [0];
+  const ys = layoutNodes.length > 0 ? layoutNodes.map((n) => n.y2d) : [0];
   const minX = Math.min(...xs) - 240;
   const maxX = Math.max(...xs) + 240;
   const minY = Math.min(...ys) - 200;
@@ -252,6 +415,10 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
     nodeMap,
     parentChildEdges,
     spouseEdges,
+    localParentChildEdges,
+    localSpouseEdges,
+    crossTreeBridges,
+    treeCenters,
     generations,
     bounds2d: {
       minX,
@@ -265,8 +432,8 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
 }
 
 /**
- * Finds the shortest kinship path between two family members using BFS
- * and derives both English and Gujarati cultural relationship titles.
+ * Finds the shortest kinship path between any two family members across the entire
+ * Banyan Grove (including across skybridges between sub-trees).
  */
 export function findRelationshipPath(
   members: MemberNode[],
@@ -303,7 +470,6 @@ export function findRelationshipPath(
     };
   }
 
-  // Build adjacency list with directed kinship steps
   const adj = new Map<string, { nextId: string; stepType: "parent" | "child" | "spouse" }[]>();
   const addEdge = (a: string, b: string, stepType: "parent" | "child" | "spouse") => {
     if (!adj.has(a)) adj.set(a, []);
@@ -324,7 +490,6 @@ export function findRelationshipPath(
     }
   }
 
-  // BFS
   const visited = new Set<string>([fromId]);
   const parentTrace = new Map<string, { prevId: string; stepType: "parent" | "child" | "spouse" }>();
   const queue: string[] = [fromId];
@@ -445,37 +610,106 @@ function makeId(prefix: string): string {
 }
 
 /**
- * Pure immutable reducer that applies a member or relationship mutation
- * (used both for direct Master/Editor writes and when approving a Proposal).
+ * Pure immutable reducer applying member, relation, and sub-tree mutations.
  */
 export function applyProposalAction(
   members: MemberNode[],
   action: ProposalAction,
-  actorName: string
-): { members: MemberNode[]; createdMemberId?: string } {
+  actorName: string,
+  subTrees: SubTree[] = []
+): {
+  members: MemberNode[];
+  subTrees: SubTree[];
+  createdMemberId?: string;
+  createdSubTreeId?: string;
+} {
   const now = new Date().toISOString();
-  let next = members.map((m) => ({
+  let nextMembers = members.map((m) => ({
     ...m,
     parentIds: [...m.parentIds],
     spouseIds: [...m.spouseIds]
   }));
+  const nextSubTrees = subTrees.map((st) => ({ ...st }));
 
-  if (action.type === "create_member") {
-    const { member, linkToMemberId, relationType } = action.payload;
-    const newId = member.id || makeId("mem");
-    let inferredGen = member.generation;
-    if (linkToMemberId && relationType) {
-      const anchor = next.find((m) => m.id === linkToMemberId);
-      if (anchor) {
+  if (action.type === "create_subtree") {
+    const { subTree, founderMember, bridgeFromMemberId, relationType } = action.payload;
+    const newSubTreeId = subTree.id || makeId("tree");
+    let createdMemberId: string | undefined;
+
+    if (founderMember) {
+      const newMemberId = founderMember.id || makeId("mem");
+      const anchor = bridgeFromMemberId
+        ? nextMembers.find((m) => m.id === bridgeFromMemberId)
+        : undefined;
+      let inferredGen = founderMember.generation || 1;
+      if (anchor && relationType) {
         if (relationType === "parent") inferredGen = Math.max(1, anchor.generation - 1);
         else if (relationType === "child") inferredGen = anchor.generation + 1;
         else inferredGen = anchor.generation;
       }
+
+      const created: MemberNode = {
+        ...founderMember,
+        id: newMemberId,
+        subTreeId: newSubTreeId,
+        generation: inferredGen,
+        parentIds: dedupe(founderMember.parentIds ?? []),
+        spouseIds: dedupe(founderMember.spouseIds ?? []),
+        updatedAt: now,
+        updatedBy: actorName
+      };
+      nextMembers.push(created);
+      createdMemberId = newMemberId;
+
+      if (bridgeFromMemberId && relationType) {
+        nextMembers = applyRelationLink(
+          nextMembers,
+          newMemberId,
+          bridgeFromMemberId,
+          relationType,
+          actorName,
+          now
+        );
+      }
+    }
+
+    const parentAnchor = bridgeFromMemberId
+      ? nextMembers.find((m) => m.id === bridgeFromMemberId)
+      : undefined;
+
+    const createdSubTree: SubTree = {
+      ...subTree,
+      id: newSubTreeId,
+      parentSubTreeId: subTree.parentSubTreeId ?? parentAnchor?.subTreeId ?? nextSubTrees[0]?.id ?? "main",
+      bridgeFromMemberId: bridgeFromMemberId ?? subTree.bridgeFromMemberId,
+      bridgeToMemberId: createdMemberId ?? subTree.bridgeToMemberId,
+      createdAt: now
+    };
+    nextSubTrees.push(createdSubTree);
+
+    return {
+      members: nextMembers,
+      subTrees: nextSubTrees,
+      createdMemberId,
+      createdSubTreeId: newSubTreeId
+    };
+  }
+
+  if (action.type === "create_member") {
+    const { member, linkToMemberId, relationType } = action.payload;
+    const newId = member.id || makeId("mem");
+    const anchor = linkToMemberId ? nextMembers.find((m) => m.id === linkToMemberId) : undefined;
+    let inferredGen = member.generation;
+    if (anchor && relationType) {
+      if (relationType === "parent") inferredGen = Math.max(1, anchor.generation - 1);
+      else if (relationType === "child") inferredGen = anchor.generation + 1;
+      else inferredGen = anchor.generation;
     }
 
     const created: MemberNode = {
       ...member,
       id: newId,
+      subTreeId: member.subTreeId || anchor?.subTreeId || nextSubTrees[0]?.id || "main",
       generation: inferredGen,
       parentIds: dedupe(member.parentIds ?? []),
       spouseIds: dedupe(member.spouseIds ?? []),
@@ -483,19 +717,18 @@ export function applyProposalAction(
       updatedBy: actorName
     };
 
-    next.push(created);
+    nextMembers.push(created);
 
     if (linkToMemberId && relationType) {
-      const linked = applyRelationLink(next, newId, linkToMemberId, relationType, actorName, now);
-      next = linked;
+      nextMembers = applyRelationLink(nextMembers, newId, linkToMemberId, relationType, actorName, now);
     }
 
-    return { members: next, createdMemberId: newId };
+    return { members: nextMembers, subTrees: nextSubTrees, createdMemberId: newId };
   }
 
   if (action.type === "update_member") {
     const { memberId, patch } = action.payload;
-    next = next.map((m) =>
+    nextMembers = nextMembers.map((m) =>
       m.id === memberId
         ? {
             ...m,
@@ -505,30 +738,37 @@ export function applyProposalAction(
           }
         : m
     );
-    return { members: next };
+    return { members: nextMembers, subTrees: nextSubTrees };
   }
 
   if (action.type === "delete_member") {
     const { memberId } = action.payload;
-    next = next
+    nextMembers = nextMembers
       .filter((m) => m.id !== memberId)
       .map((m) => ({
         ...m,
         parentIds: m.parentIds.filter((id) => id !== memberId),
         spouseIds: m.spouseIds.filter((id) => id !== memberId)
       }));
-    return { members: next };
+    return { members: nextMembers, subTrees: nextSubTrees };
   }
 
   if (action.type === "link_relation") {
     const { sourceMemberId, targetMemberId, relationType } = action.payload;
-    next = applyRelationLink(next, sourceMemberId, targetMemberId, relationType, actorName, now);
-    return { members: next };
+    nextMembers = applyRelationLink(
+      nextMembers,
+      sourceMemberId,
+      targetMemberId,
+      relationType,
+      actorName,
+      now
+    );
+    return { members: nextMembers, subTrees: nextSubTrees };
   }
 
   if (action.type === "unlink_relation") {
     const { sourceMemberId, targetMemberId, relationType } = action.payload;
-    next = next.map((m) => {
+    nextMembers = nextMembers.map((m) => {
       if (relationType === "spouse") {
         if (m.id === sourceMemberId) {
           return { ...m, spouseIds: m.spouseIds.filter((id) => id !== targetMemberId), updatedAt: now, updatedBy: actorName };
@@ -537,32 +777,22 @@ export function applyProposalAction(
           return { ...m, spouseIds: m.spouseIds.filter((id) => id !== sourceMemberId), updatedAt: now, updatedBy: actorName };
         }
       } else if (relationType === "parent") {
-        // source is parent of target
         if (m.id === targetMemberId) {
           return { ...m, parentIds: m.parentIds.filter((id) => id !== sourceMemberId), updatedAt: now, updatedBy: actorName };
         }
       } else if (relationType === "child") {
-        // source is child of target
         if (m.id === sourceMemberId) {
           return { ...m, parentIds: m.parentIds.filter((id) => id !== targetMemberId), updatedAt: now, updatedBy: actorName };
         }
       }
       return m;
     });
-    return { members: next };
+    return { members: nextMembers, subTrees: nextSubTrees };
   }
 
-  return { members: next };
+  return { members: nextMembers, subTrees: nextSubTrees };
 }
 
-/**
- * Links sourceMemberId to targetMemberId where relationType describes what
- * sourceMemberId IS to targetMemberId:
- * - "parent": source is a parent of target
- * - "child": source is a child of target
- * - "spouse": source and target are spouses
- * - "sibling": source shares parents with target
- */
 function applyRelationLink(
   members: MemberNode[],
   sourceId: string,
@@ -585,12 +815,10 @@ function applyRelationLink(
         return { ...m, spouseIds: dedupe([...m.spouseIds, sourceId]), updatedAt: now, updatedBy: actorName };
       }
     } else if (relationType === "parent") {
-      // source is parent of target
       if (m.id === targetId) {
         return { ...m, parentIds: dedupe([...m.parentIds, sourceId]), updatedAt: now, updatedBy: actorName };
       }
     } else if (relationType === "child") {
-      // source is child of target (also attach target's spouse if target has exactly 1 spouse and source has no parents yet)
       if (m.id === sourceId) {
         const extraParents = target.spouseIds.length === 1 && m.parentIds.length === 0 ? target.spouseIds : [];
         return {
@@ -601,7 +829,6 @@ function applyRelationLink(
         };
       }
     } else if (relationType === "sibling") {
-      // Share parents bidirectionally
       const sharedParents = dedupe([...source.parentIds, ...target.parentIds]);
       if (m.id === sourceId || m.id === targetId) {
         return { ...m, parentIds: sharedParents, updatedAt: now, updatedBy: actorName };
@@ -626,6 +853,7 @@ export function computeMemberDiff(prev: MemberNode[], next: MemberNode[]): Versi
     } else {
       const stripMeta = (n: MemberNode) =>
         JSON.stringify({
+          subTreeId: n.subTreeId || "main",
           fullName: n.fullName,
           gujaratiName: n.gujaratiName,
           nickname: n.nickname,
