@@ -15,6 +15,7 @@ import type {
   TreeVersion
 } from "../shared/types.js";
 import { createSeedFamily } from "./seed.js";
+import { createSuperFamilySeed, SUPER_FAMILY_CODE } from "./superSeed.js";
 
 interface PersistedData {
   families: Record<string, FamilyTreeRecord>;
@@ -75,6 +76,10 @@ export class FamilyStore {
           for (const key of Object.keys(parsed.families)) {
             parsed.families[key] = ensureSubTreesMigrated(parsed.families[key]);
           }
+          if (!parsed.families[SUPER_FAMILY_CODE]) {
+            const superSeed = createSuperFamilySeed();
+            parsed.families[superSeed.code] = superSeed;
+          }
           return parsed;
         }
       }
@@ -83,8 +88,9 @@ export class FamilyStore {
     }
 
     const seed = createSeedFamily();
+    const superSeed = createSuperFamilySeed();
     const initial: PersistedData = {
-      families: { [seed.code]: seed },
+      families: { [seed.code]: seed, [superSeed.code]: superSeed },
       sessions: {}
     };
     this.data = initial;

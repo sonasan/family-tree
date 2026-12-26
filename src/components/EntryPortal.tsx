@@ -31,6 +31,15 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
   const [founderBirthDate, setFounderBirthDate] = useState("");
   const [founderBirthPlace, setFounderBirthPlace] = useState("");
 
+  const applySuperGrovePreset = () => {
+    setMode("join");
+    setError(null);
+    setJoinCode("SAMAJ-500");
+    setRequestedRole("master");
+    setDisplayName("Harishbhai Patel");
+    setPin("1947");
+  };
+
   const applyDemoPreset = (role: Role) => {
     setMode("join");
     setError(null);
@@ -432,6 +441,22 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
               </p>
 
               <div className="mt-3.5 space-y-2">
+                <button
+                  type="button"
+                  onClick={applySuperGrovePreset}
+                  className="w-full text-left rounded-xl px-3.5 py-2.5 bg-gradient-to-r from-[#8B2C5D] via-[#B84A27] to-[#C97E1F] hover:brightness-110 text-[#FAF3E6] transition flex items-center justify-between shadow-md cursor-pointer"
+                >
+                  <div>
+                    <div className="font-heritage text-xs font-bold text-white flex items-center gap-1.5">
+                      ✨ Explore 500-Member Super-Grove
+                    </div>
+                    <div className="text-[11px] text-amber-100/90">
+                      Code: <span className="font-mono font-semibold">SAMAJ-500</span> · 10 Connected Banyan Trees · 6 Gens
+                    </div>
+                  </div>
+                  <Sparkles className="w-4 h-4 text-amber-200 shrink-0" />
+                </button>
+
                 <button
                   type="button"
                   onClick={() => applyDemoPreset("master")}

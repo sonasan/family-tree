@@ -2,6 +2,58 @@ export type Role = "master" | "editor" | "member";
 
 export type RelationType = "parent" | "child" | "spouse" | "sibling";
 
+export type TimeOfDay = "dawn" | "day" | "sunset" | "night" | "auto";
+
+export interface CharacterAppearance {
+  skinTone: string;
+  attire: "kurta" | "saree" | "lehenga" | "sherwani" | "modern";
+  primaryColor: string;
+  accentColor: string;
+  hairStyle: "classic" | "bun" | "braid" | "wavy" | "turban" | "elder-white";
+  hairColor: string;
+  glasses?: boolean;
+  facialHair?: "none" | "mustache" | "beard";
+  bindiOrTilak?: "none" | "bindi" | "tilak";
+  accessory?: "none" | "chai" | "garland" | "book" | "diya";
+}
+
+export const SKIN_TONE_PRESETS = [
+  "#F1C7A3",
+  "#E2B48D",
+  "#D9A47B",
+  "#C98F63",
+  "#B57B50",
+  "#8F5C38"
+] as const;
+
+export const OUTFIT_COLOR_PRESETS = [
+  "#C53B3C", // Sindoor crimson
+  "#E29C26", // Marigold saffron
+  "#1F7A76", // Peacock teal
+  "#7C366B", // Patola plum
+  "#D96B27", // Deep kesari
+  "#2E5B88", // Royal indigo
+  "#3B7A4A", // Peepal emerald
+  "#B5445A"  // Rani pink
+] as const;
+
+export const ACCENT_COLOR_PRESETS = [
+  "#F0B94B", // Gold
+  "#FAF3E6", // Ivory
+  "#C53B3C", // Sindoor
+  "#4FD1C5", // Turquoise
+  "#FF9F43", // Saffron
+  "#E879A9"  // Lotus pink
+] as const;
+
+export const HAIR_COLOR_PRESETS = [
+  "#1B1210", // Jet black
+  "#3B261C", // Deep espresso
+  "#5E3D28", // Warm chestnut
+  "#9B9692", // Salt & pepper
+  "#DCD7D0"  // Silver elder
+] as const;
+
 export interface RoleMeta {
   id: Role;
   gujaratiTitle: string;
@@ -36,20 +88,20 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     gujaratiScript: "સદસ્ય",
     englishSubtitle: "Member · Read-Only",
     description:
-      "Explore the 3D Banyan Grove, claim and edit your personal profile, and submit suggestions for approval.",
+      "Explore the 3D Banyan Grove, claim and customize your personal profile & character, and submit suggestions for approval.",
     badgeColor: "#9E2A2B"
   }
 };
 
 export const HERITAGE_AVATAR_COLORS = [
-  "#9E2A2B", // Sindoor crimson
-  "#D4942A", // Marigold gold
-  "#1F6E6C", // Peacock teal
-  "#6B2D5C", // Patola plum
-  "#B5542D", // Terracotta haveli
-  "#2F4858", // Royal indigo
-  "#7A5C2E", // Antique bronze
-  "#4A6B4E"  // Mehndi olive
+  "#9E2A2B",
+  "#D4942A",
+  "#1F6E6C",
+  "#6B2D5C",
+  "#B5542D",
+  "#2F4858",
+  "#7A5C2E",
+  "#4A6B4E"
 ] as const;
 
 export interface SubTree {
@@ -75,7 +127,12 @@ export interface MemberNode {
   birthPlace?: string;
   currentCity?: string;
   deathYear?: string;
+  passedYear?: string;
+  isDeceased?: boolean;
+  anniversary?: string;
+  profession?: string;
   bio?: string;
+  avatar?: CharacterAppearance;
   generation: number;
   avatarColor: string;
   parentIds: string[];
@@ -114,7 +171,12 @@ export interface UpdateMemberPayload {
       | "birthPlace"
       | "currentCity"
       | "deathYear"
+      | "passedYear"
+      | "isDeceased"
+      | "anniversary"
+      | "profession"
       | "bio"
+      | "avatar"
       | "generation"
       | "avatarColor"
     >
@@ -295,4 +357,26 @@ export interface KinshipResult {
   description: string;
   pathIds: string[];
   steps: KinshipStep[];
+}
+
+export interface FamilyInsights {
+  totalMembers: number;
+  totalSubTrees: number;
+  generationsCount: number;
+  livingCount: number;
+  ancestorCount: number;
+  topGams: { name: string; count: number }[];
+  topCities: { name: string; count: number }[];
+  upcomingCelebrations: {
+    memberId: string;
+    fullName: string;
+    kind: "birthday" | "anniversary";
+    dateLabel: string;
+    daysAway: number;
+  }[];
+  decadeTimeline: {
+    decade: string;
+    count: number;
+    highlights: { id: string; fullName: string; year: string; birthPlace?: string }[];
+  }[];
 }

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   Check,
   ClipboardCheck,
+  Compass,
   Copy,
   GitBranch,
   History,
@@ -26,6 +27,7 @@ interface TopBarProps {
   onOpenApprovals: () => void;
   onOpenVersions: () => void;
   onOpenKinship: () => void;
+  onOpenAtlas: () => void;
   onOpenSettings: () => void;
   onOpenAddMember: () => void;
   onJumpToMyProfile: () => void;
@@ -43,6 +45,7 @@ export function TopBar({
   onOpenApprovals,
   onOpenVersions,
   onOpenKinship,
+  onOpenAtlas,
   onOpenSettings,
   onOpenAddMember,
   onJumpToMyProfile,
@@ -159,6 +162,16 @@ export function TopBar({
           >
             <Plus className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Add House</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAtlas}
+            className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#E6C687] flex items-center gap-1.5 transition cursor-pointer"
+            title="Parivar Atlas: Birthdays, Gams, Diaspora & Timeline"
+          >
+            <Compass className="w-3.5 h-3.5 text-[#F0B94B]" />
+            <span className="hidden md:inline">Atlas</span>
           </button>
 
           <button

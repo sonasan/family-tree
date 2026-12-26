@@ -3,8 +3,11 @@ import {
   applyProposalAction,
   computeMemberDiff,
   computeTreeLayout,
-  findRelationshipPath
+  computeFamilyInsights,
+  findRelationshipPath,
+  resolveCharacterAppearance
 } from "../shared/genealogy.js";
+import { createSuperFamilySeed } from "../server/superSeed.js";
 import { createSeedFamily } from "../server/seed.js";
 
 describe("Genealogy Banyan Grove Layout & Kinship Engine", () => {
@@ -90,5 +93,53 @@ describe("Genealogy Banyan Grove Layout & Kinship Engine", () => {
     const diff = computeMemberDiff(seed.members, next);
     expect(diff.added).toEqual(["Veer Patel"]);
     expect(diff.removed).toEqual([]);
+  });
+
+  it("lays out 500-member SAMAJ-500 Super-Grove across 10 non-overlapping sub-trees in < 200ms", () => {
+    const superFam = createSuperFamilySeed();
+    expect(superFam.members.length).toBe(500);
+    expect(superFam.subTrees.length).toBe(10);
+
+    const t0 = performance.now();
+    const layout = computeTreeLayout(superFam.members, superFam.subTrees);
+    const elapsedMs = performance.now() - t0;
+
+    expect(elapsedMs).toBeLessThan(200);
+    expect(layout.nodes.length).toBe(500);
+    const centers = Object.values(layout.treeCenters);
+    expect(centers.length).toBe(10);
+    expect(layout.crossTreeBridges.length).toBeGreaterThanOrEqual(9);
+
+    for (const node of layout.nodes) {
+      expect(Number.isFinite(node.x3d)).toBe(true);
+      expect(Number.isFinite(node.y3d)).toBe(true);
+      expect(Number.isFinite(node.z3d)).toBe(true);
+    }
+
+    for (let i = 0; i < centers.length; i++) {
+      for (let j = i + 1; j < centers.length; j++) {
+        const a = centers[i];
+        const b = centers[j];
+        const dist = Math.hypot(a.x - b.x, a.z - b.z);
+        expect(dist).toBeGreaterThanOrEqual(a.radius + b.radius - 1);
+      }
+    }
+  });
+
+  it("computes Family Insights (Parivar Atlas) and character appearance defaults", () => {
+    const superFam = createSuperFamilySeed();
+    const insights = computeFamilyInsights(superFam.members, superFam.subTrees, new Date("2026-06-15T12:00:00Z"));
+    expect(insights.totalMembers).toBe(500);
+    expect(insights.totalSubTrees).toBe(10);
+    expect(insights.generationsCount).toBe(6);
+    expect(insights.livingCount + insights.ancestorCount).toBe(500);
+    expect(insights.topGams.length).toBeGreaterThan(0);
+    expect(insights.topCities.length).toBeGreaterThan(0);
+    expect(insights.upcomingCelebrations.length).toBeGreaterThan(0);
+    expect(insights.decadeTimeline.length).toBeGreaterThan(0);
+
+    const resolved = resolveCharacterAppearance(superFam.members[0]);
+    expect(resolved.skinTone).toMatch(/^#/);
+    expect(resolved.primaryColor).toMatch(/^#/);
   });
 });

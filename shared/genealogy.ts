@@ -1,16 +1,21 @@
-import type {
-  ComputedTreeLayout,
-  CrossTreeBridge,
-  KinshipResult,
-  KinshipStep,
-  LayoutNode,
-  MemberNode,
-  ProposalAction,
-  RelationType,
-  SubTree,
-  TreeCenterInfo,
-  TreeEdge,
-  VersionDiff
+import {
+  ACCENT_COLOR_PRESETS,
+  OUTFIT_COLOR_PRESETS,
+  SKIN_TONE_PRESETS,
+  type CharacterAppearance,
+  type ComputedTreeLayout,
+  type CrossTreeBridge,
+  type FamilyInsights,
+  type KinshipResult,
+  type KinshipStep,
+  type LayoutNode,
+  type MemberNode,
+  type ProposalAction,
+  type RelationType,
+  type SubTree,
+  type TreeCenterInfo,
+  type TreeEdge,
+  type VersionDiff
 } from "./types.js";
 
 const CARD_SPACING_X = 270;
@@ -33,12 +38,77 @@ export function extractBirthYear(birthDate?: string): string | undefined {
   return match ? match[0] : undefined;
 }
 
+export function isMemberDeceased(member: MemberNode): boolean {
+  return Boolean(member.isDeceased || member.deathYear || member.passedYear);
+}
+
 export function formatLifeSpan(member: MemberNode): string {
   const birthYear = extractBirthYear(member.birthDate);
-  if (birthYear && member.deathYear) return `${birthYear} – ${member.deathYear}`;
+  const pass = member.passedYear || member.deathYear;
+  if (birthYear && pass) return `${birthYear} – ${pass}`;
   if (birthYear) return `b. ${birthYear}`;
-  if (member.deathYear) return `d. ${member.deathYear}`;
+  if (pass) return `d. ${pass}`;
   return "Year not listed";
+}
+
+function hashSeed(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Resolves a member's CharacterAppearance, falling back to rich deterministic Gujarati defaults */
+export function resolveCharacterAppearance(member: MemberNode): CharacterAppearance {
+  if (member.avatar) return member.avatar;
+
+  const h = hashSeed(member.id + member.fullName);
+  const birthYearNum = Number(extractBirthYear(member.birthDate) ?? 1985);
+  const isElder = member.generation === 1 || birthYearNum <= 1958;
+  const isFemale = member.gender === "female";
+
+  const skinTone = SKIN_TONE_PRESETS[h % SKIN_TONE_PRESETS.length];
+  const primaryColor = OUTFIT_COLOR_PRESETS[(h >>> 3) % OUTFIT_COLOR_PRESETS.length];
+  const accentColor = ACCENT_COLOR_PRESETS[(h >>> 6) % ACCENT_COLOR_PRESETS.length];
+
+  const attire: CharacterAppearance["attire"] = isFemale
+    ? isElder
+      ? "saree"
+      : (h & 1) === 0
+        ? "saree"
+        : "lehenga"
+    : member.generation === 1
+      ? "sherwani"
+      : member.generation >= 4 && (h & 1) === 0
+        ? "modern"
+        : "kurta";
+
+  const hairStyle: CharacterAppearance["hairStyle"] = !isFemale && member.generation === 1
+    ? "turban"
+    : isElder
+      ? "elder-white"
+      : isFemale
+        ? (h & 2) === 0
+          ? "bun"
+          : "braid"
+        : "classic";
+
+  const hairColor = isElder ? "#DCD7D0" : "#1B1210";
+
+  return {
+    skinTone,
+    attire,
+    primaryColor,
+    accentColor,
+    hairStyle,
+    hairColor,
+    glasses: isElder && (h & 4) === 0,
+    facialHair: !isFemale && isElder ? ((h & 8) === 0 ? "mustache" : "beard") : "none",
+    bindiOrTilak: isFemale ? "bindi" : member.generation === 1 ? "tilak" : "none",
+    accessory: isMemberDeceased(member) ? "diya" : "none"
+  };
 }
 
 export function getChildrenOf(members: MemberNode[], memberId: string): MemberNode[] {
@@ -79,15 +149,14 @@ interface LocalSubTreeLayout {
   minGen: number;
 }
 
+/**
+ * Computes local bottom-to-top 3D coordinates for a single Banyan tree.
+ * Scales seamlessly from small 4-person trees to 80+ member super-trees by switching
+ * dense generations (> 8 members) into radial terraced Banyan canopy rings!
+ */
 function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]): LocalSubTreeLayout {
   if (treeMembers.length === 0) {
-    return {
-      subTree,
-      nodes: [],
-      radius: 7,
-      height: 8,
-      minGen: 1
-    };
+    return { subTree, nodes: [], radius: 7, height: 8, minGen: 1 };
   }
 
   const byId = new Map(treeMembers.map((m) => [m.id, m]));
@@ -145,6 +214,46 @@ function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]):
       return a[0].fullName.localeCompare(b[0].fullName);
     });
 
+    const y2d = (totalGens - 1 - genIdx) * GEN_SPACING_Y;
+    const baseY3d = -0.4 + genIdx * 5.2;
+    const flatMembers = units.flat();
+
+    // Dense generations (> 8 members): arrange in radial terraced Banyan canopy rings!
+    if (flatMembers.length > 8) {
+      const ringCapacity = 10;
+      const ringCount = Math.ceil(flatMembers.length / ringCapacity);
+      let cursor = 0;
+
+      for (let rIdx = 0; rIdx < ringCount; rIdx++) {
+        const remaining = flatMembers.length - cursor;
+        const countInRing = Math.min(ringCapacity + rIdx * 4, remaining);
+        const ringRadius = Math.max(5.8 + rIdx * 4.6, (countInRing * 4.2) / (Math.PI * 2));
+        const ringY = baseY3d + (ringCount - 1 - rIdx) * 1.05;
+
+        for (let i = 0; i < countInRing; i++) {
+          const member = flatMembers[cursor++];
+          const angle = (i / countInRing) * Math.PI * 2 - Math.PI / 2 + rIdx * 0.35;
+          const x3d = Math.cos(angle) * ringRadius;
+          const z3d = Math.sin(angle) * ringRadius;
+          const x2d = x3d / 0.022;
+          placedX.set(member.id, x2d);
+
+          localNodes.push({
+            member,
+            subTreeId: subTree.id,
+            x2d,
+            y2d,
+            x3d,
+            y3d: ringY,
+            z3d,
+            slotIndex: cursor - 1
+          });
+        }
+      }
+      return;
+    }
+
+    // Classic graceful Banyan amphitheater arc for <= 8 members per generation
     const tierSpreadBoost = genIdx === 0 ? 1.0 : 1.0 + Math.min(genIdx, 3) * 0.08;
     const cardSpacing = Math.round(CARD_SPACING_X * tierSpreadBoost);
     const unitWidths = units.map((u) =>
@@ -153,22 +262,19 @@ function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]):
     const totalWidth = unitWidths.reduce((sum, w) => sum + w, 0);
     let cursorX = -totalWidth / 2;
 
-    const y2d = (totalGens - 1 - genIdx) * GEN_SPACING_Y;
-    const baseY3d = -0.4 + genIdx * 5.2;
-
-    const flatMembers: MemberNode[] = [];
+    const orderedMembers: MemberNode[] = [];
     const memberXs: number[] = [];
 
     units.forEach((unit, uIdx) => {
       const w = unitWidths[uIdx];
       const unitCenter = cursorX + w / 2;
       if (unit.length === 1) {
-        flatMembers.push(unit[0]);
+        orderedMembers.push(unit[0]);
         memberXs.push(unitCenter);
       } else {
         const span = SPOUSE_SPACING_X * (unit.length - 1);
         unit.forEach((m, i) => {
-          flatMembers.push(m);
+          orderedMembers.push(m);
           memberXs.push(unitCenter - span / 2 + i * SPOUSE_SPACING_X);
         });
       }
@@ -178,7 +284,7 @@ function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]):
     const maxAbsX = Math.max(1, ...memberXs.map((x) => Math.abs(x)));
     const crownRadius = 2.0 + genIdx * 2.2;
 
-    flatMembers.forEach((member, idx) => {
+    orderedMembers.forEach((member, idx) => {
       const x2d = memberXs[idx];
       placedX.set(member.id, x2d);
 
@@ -204,22 +310,25 @@ function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]):
     });
   });
 
-  const maxAbsX3d = Math.max(4.5, ...localNodes.map((n) => Math.abs(n.x3d)));
+  const maxRadial = Math.max(
+    4.8,
+    ...localNodes.map((n) => Math.hypot(n.x3d, n.z3d))
+  );
   const maxY3d = Math.max(6, ...localNodes.map((n) => n.y3d));
 
   return {
     subTree,
     nodes: localNodes,
-    radius: maxAbsX3d + 4.8,
+    radius: maxRadial + 4.8,
     height: maxY3d + 5.5,
     minGen
   };
 }
 
 /**
- * Computes deterministic 3D Banyan Grove (Vat-Van) coordinates across one or more
- * connected family sub-trees, guaranteeing generous clearance between canopies and
- * identifying cross-tree skybridges.
+ * Computes deterministic 3D Banyan Grove (Vat-Van) coordinates across 1 to 20+ connected
+ * family sub-trees (500+ members!), using expanding concentric grove rings so zero
+ * canopies or treehouses ever collide.
  */
 export function computeTreeLayout(
   members: MemberNode[],
@@ -253,7 +362,6 @@ export function computeTreeLayout(
   const validSubTreeIds = new Set(subTrees.map((s) => s.id));
   const primaryId = subTrees[0].id;
 
-  // Group members by subTreeId (defaulting to primaryId)
   const membersByTree = new Map<string, MemberNode[]>();
   for (const st of subTrees) membersByTree.set(st.id, []);
   for (const m of members) {
@@ -261,14 +369,12 @@ export function computeTreeLayout(
     membersByTree.get(tid)!.push(m);
   }
 
-  // Compute local layout for each sub-tree
   const localLayouts = subTrees.map((st) =>
     computeLocalSubTreeLayout(st, membersByTree.get(st.id) ?? [])
   );
   const mainLocal = localLayouts[0];
   const secondaryLocals = localLayouts.slice(1);
 
-  // Place main tree at (0, 0) and arrange companion sub-trees in an organic non-overlapping grove arc
   const treeCenters: Record<string, TreeCenterInfo> = {};
   treeCenters[mainLocal.subTree.id] = {
     x: 0,
@@ -281,38 +387,68 @@ export function computeTreeLayout(
   };
 
   const secCount = secondaryLocals.length;
-  secondaryLocals.forEach((sec, idx) => {
-    const clearance = Math.max(26, mainLocal.radius + sec.radius + 9.5);
-    let x = 0;
-    let z = 0;
-
-    if (secCount === 1) {
-      x = clearance;
-      z = -4;
-    } else if (secCount === 2) {
-      // Symmetrical flanking Banyan trees so all 3 trees & skybridges shine panoramically
-      x = idx === 0 ? -clearance : clearance;
-      z = idx === 0 ? -5.5 : -4.5;
-    } else {
-      // Wide grove ring around the main Banyan
-      const angle = -Math.PI * 0.85 + (idx / Math.max(1, secCount - 1)) * Math.PI * 1.7;
-      const ringDist = Math.max(clearance, 32 + secCount * 2.2);
-      x = Math.sin(angle) * ringDist;
-      z = -Math.cos(angle) * ringDist * 0.65 - 4;
-    }
-
+  if (secCount === 1) {
+    const sec = secondaryLocals[0];
+    const dist = Math.max(26, mainLocal.radius + sec.radius + 9.5);
     treeCenters[sec.subTree.id] = {
-      x,
-      z,
+      x: dist,
+      z: -4,
       radius: sec.radius,
       height: sec.height,
       minGen: sec.minGen,
       memberCount: sec.nodes.length,
       subTree: sec.subTree
     };
-  });
+  } else if (secCount === 2) {
+    secondaryLocals.forEach((sec, idx) => {
+      const dist = Math.max(26, mainLocal.radius + sec.radius + 9.5);
+      treeCenters[sec.subTree.id] = {
+        x: idx === 0 ? -dist : dist,
+        z: idx === 0 ? -5.5 : -4.5,
+        radius: sec.radius,
+        height: sec.height,
+        minGen: sec.minGen,
+        memberCount: sec.nodes.length,
+        subTree: sec.subTree
+      };
+    });
+  } else if (secCount > 2) {
+    // Expanding concentric grove rings: up to 6 in inner ring, rest in outer ring(s)
+    let cursor = 0;
+    let ringIdx = 0;
+    let prevRingOuter = mainLocal.radius;
 
-  // Translate local nodes into world grove coordinates
+    while (cursor < secCount) {
+      const cap = 6 + ringIdx * 4;
+      const slice = secondaryLocals.slice(cursor, cursor + cap);
+      const maxSliceRadius = Math.max(...slice.map((s) => s.radius));
+      // Guarantee both radial clearance from previous ring AND tangential clearance between siblings
+      const minRadial = prevRingOuter + maxSliceRadius + 11;
+      const minTangential =
+        slice.length > 1
+          ? (maxSliceRadius * 2 + 10) / (2 * Math.sin(Math.PI / slice.length))
+          : minRadial;
+      const ringRadius = Math.max(minRadial, minTangential);
+
+      slice.forEach((sec, i) => {
+        const angle = (i / slice.length) * Math.PI * 2 - Math.PI / 2 + ringIdx * 0.45;
+        treeCenters[sec.subTree.id] = {
+          x: Math.cos(angle) * ringRadius,
+          z: Math.sin(angle) * ringRadius,
+          radius: sec.radius,
+          height: sec.height,
+          minGen: sec.minGen,
+          memberCount: sec.nodes.length,
+          subTree: sec.subTree
+        };
+      });
+
+      prevRingOuter = ringRadius + maxSliceRadius;
+      cursor += slice.length;
+      ringIdx++;
+    }
+  }
+
   const layoutNodes: LayoutNode[] = [];
   const nodeMap: Record<string, LayoutNode> = {};
 
@@ -420,21 +556,113 @@ export function computeTreeLayout(
     crossTreeBridges,
     treeCenters,
     generations,
-    bounds2d: {
-      minX,
-      maxX,
-      minY,
-      maxY,
-      width: maxX - minX,
-      height: maxY - minY
-    }
+    bounds2d: { minX, maxX, minY, maxY, width: maxX - minX, height: maxY - minY }
   };
 }
 
-/**
- * Finds the shortest kinship path between any two family members across the entire
- * Banyan Grove (including across skybridges between sub-trees).
- */
+/** Computes Family Atlas insights: Gams, Cities, Upcoming Birthdays/Anniversaries, Decade Timeline */
+export function computeFamilyInsights(
+  members: MemberNode[],
+  subTrees: SubTree[],
+  referenceDate = new Date()
+): FamilyInsights {
+  const generations = new Set(members.map((m) => m.generation));
+  let ancestorCount = 0;
+  const gamCounts = new Map<string, number>();
+  const cityCounts = new Map<string, number>();
+  const celebrations: FamilyInsights["upcomingCelebrations"] = [];
+  const decades = new Map<
+    string,
+    { count: number; highlights: { id: string; fullName: string; year: string; birthPlace?: string }[] }
+  >();
+
+  const refYear = referenceDate.getFullYear();
+  const refStart = new Date(refYear, referenceDate.getMonth(), referenceDate.getDate()).getTime();
+
+  const parseMonthDay = (raw?: string): { month: number; day: number } | null => {
+    if (!raw) return null;
+    const m = raw.match(/(?:\d{4}-)?(\d{1,2})-(\d{1,2})/);
+    if (!m) return null;
+    const month = Number(m[1]);
+    const day = Number(m[2]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    return { month, day };
+  };
+
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  for (const m of members) {
+    const deceased = isMemberDeceased(m);
+    if (deceased) ancestorCount++;
+
+    if (m.birthPlace?.trim()) {
+      const k = m.birthPlace.trim();
+      gamCounts.set(k, (gamCounts.get(k) ?? 0) + 1);
+    }
+    if (m.currentCity?.trim()) {
+      const k = m.currentCity.trim();
+      cityCounts.set(k, (cityCounts.get(k) ?? 0) + 1);
+    }
+
+    const bYear = extractBirthYear(m.birthDate);
+    if (bYear) {
+      const dec = `${Math.floor(Number(bYear) / 10) * 10}s`;
+      if (!decades.has(dec)) decades.set(dec, { count: 0, highlights: [] });
+      const entry = decades.get(dec)!;
+      entry.count++;
+      if (entry.highlights.length < 4) {
+        entry.highlights.push({ id: m.id, fullName: m.fullName, year: bYear, birthPlace: m.birthPlace });
+      }
+    }
+
+    const addCelebration = (raw: string | undefined, kind: "birthday" | "anniversary") => {
+      const md = parseMonthDay(raw);
+      if (!md) return;
+      let target = new Date(refYear, md.month - 1, md.day).getTime();
+      if (target < refStart) {
+        target = new Date(refYear + 1, md.month - 1, md.day).getTime();
+      }
+      const daysAway = Math.round((target - refStart) / 86_400_000);
+      celebrations.push({
+        memberId: m.id,
+        fullName: m.fullName,
+        kind,
+        dateLabel: `${monthNames[md.month - 1]} ${md.day}`,
+        daysAway
+      });
+    };
+
+    if (!deceased) {
+      addCelebration(m.birthDate, "birthday");
+      addCelebration(m.anniversary, "anniversary");
+    }
+  }
+
+  const sortCounts = (map: Map<string, number>) =>
+    Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+  celebrations.sort((a, b) => a.daysAway - b.daysAway);
+
+  const decadeTimeline = Array.from(decades.entries())
+    .map(([decade, data]) => ({ decade, ...data }))
+    .sort((a, b) => a.decade.localeCompare(b.decade));
+
+  return {
+    totalMembers: members.length,
+    totalSubTrees: subTrees.length,
+    generationsCount: generations.size,
+    livingCount: members.length - ancestorCount,
+    ancestorCount,
+    topGams: sortCounts(gamCounts),
+    topCities: sortCounts(cityCounts),
+    upcomingCelebrations: celebrations.slice(0, 12),
+    decadeTimeline
+  };
+}
+
 export function findRelationshipPath(
   members: MemberNode[],
   fromId: string,
@@ -609,9 +837,6 @@ function makeId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/**
- * Pure immutable reducer applying member, relation, and sub-tree mutations.
- */
 export function applyProposalAction(
   members: MemberNode[],
   action: ProposalAction,
@@ -862,7 +1087,12 @@ export function computeMemberDiff(prev: MemberNode[], next: MemberNode[]): Versi
           birthPlace: n.birthPlace,
           currentCity: n.currentCity,
           deathYear: n.deathYear,
+          passedYear: n.passedYear,
+          isDeceased: n.isDeceased,
+          anniversary: n.anniversary,
+          profession: n.profession,
           bio: n.bio,
+          avatar: n.avatar,
           generation: n.generation,
           avatarColor: n.avatarColor,
           parentIds: [...n.parentIds].sort(),

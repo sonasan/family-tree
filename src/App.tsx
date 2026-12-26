@@ -13,6 +13,7 @@ import { api } from "./api.js";
 import { AddMemberModal } from "./components/AddMemberModal.js";
 import { ApprovalsDrawer } from "./components/ApprovalsDrawer.js";
 import { EntryPortal } from "./components/EntryPortal.js";
+import { FamilyInsightsModal } from "./components/FamilyInsightsModal.js";
 import { KinshipModal } from "./components/KinshipModal.js";
 import { ProfileDrawer } from "./components/ProfileDrawer.js";
 import { SettingsModal } from "./components/SettingsModal.js";
@@ -40,6 +41,7 @@ export function App() {
   const [showSubTreeModal, setShowSubTreeModal] = useState(false);
   const [subTreeBridgeMemberId, setSubTreeBridgeMemberId] = useState<string | undefined>(undefined);
   const [showKinshipModal, setShowKinshipModal] = useState(false);
+  const [showAtlasModal, setShowAtlasModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [generationFilter, setGenerationFilter] = useState<number | "all">("all");
@@ -183,6 +185,7 @@ export function App() {
           setActiveDrawer((d) => (d === "versions" ? "none" : "versions"));
         }}
         onOpenKinship={() => setShowKinshipModal(true)}
+        onOpenAtlas={() => setShowAtlasModal(true)}
         onOpenSettings={() => setShowSettingsModal(true)}
         onOpenAddMember={() => setShowAddModal(true)}
         onJumpToMyProfile={() => {
@@ -471,6 +474,25 @@ export function App() {
               );
             })
           }
+        />
+      )}
+
+      {showAtlasModal && (
+        <FamilyInsightsModal
+          open={showAtlasModal}
+          familyName={state.name}
+          members={state.members}
+          subTrees={state.subTrees ?? []}
+          onClose={() => setShowAtlasModal(false)}
+          onSelectMember={(memberId) => {
+            setSelectedMemberId(memberId);
+            const found = state.members.find((m) => m.id === memberId);
+            if (found?.subTreeId) setFocusedSubTreeId(found.subTreeId);
+          }}
+          onFilterByPlace={(placeQuery) => {
+            setSearchQuery(placeQuery);
+            setFocusedSubTreeId("all");
+          }}
         />
       )}
 

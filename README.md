@@ -66,3 +66,13 @@ npm start          # Serve production build (API + static frontend)
 - `server/` — Express 5 + TypeScript REST API, SSE multiplayer presence/sync hub, and atomic JSON file persistence (`server/data/store.json`, gitignored).
 - `src/` — React 19 + Vite + Tailwind CSS v4 + Three.js frontend.
 - **Cloud Deployment:** Ready for **Render**, **Railway**, or **Fly.io** (`npm run build` then `npm start`, honoring `process.env.PORT`). For multi-instance cloud hosting, `server/store.ts` can be backed by Postgres/Supabase by swapping its load/persist layer.
+
+## Flagship Super-Grove & Heritage Features
+
+- **Dynamic Day / Night Cycle (*Usha · Divas · Sandhya · Ratri*):** Custom shader Sky Dome with arcing Sun and Crescent Moon, ACES Filmic lighting, dynamic treehouse window & lantern glow, starfield, and drifting golden fireflies — switchable between **Dawn**, **Day**, **Sunset**, **Night**, and **Auto** cycle in the 3D HUD.
+- **3D Porch Character Customizer:** Customize every member's miniature 3D porch character (skin tone, Gujarati attire — *Kurta, Saree, Lehenga, Sherwani, Modern*, Patola outfit & dupatta colors, hair & *Paghdi* turban, glasses, facial hair, *Bindi/Tilak*, and porch accessories like a *Chai* cup, marigold garland, book, or glowing *Diya*) with live SSE multiplayer sync and version control.
+- **Parivar Atlas & Smriti Memorial Diya:** Click **Atlas** in the top bar for family-wide statistics, clickable top ancestral *Gams* and diaspora cities, upcoming birthdays & anniversaries, and a decade-by-decade generational timeline. Honored ancestors display a glowing **Smriti Memorial Diya** (*સમૃતિ દીવો*) and golden halo on their 3D porch.
+- **500+ Member Super-Grove Scale, Interconnected Root Network (*Mool-Jal*) & Top-Down Map:** GPU-instanced 3D rendering, radial terraced canopy layout, expanding concentric grove rings, luminous interconnected surface roots linking every companion tree back to the central Root Heart, and a one-click **Top-Down Map** aerial camera shot.
+- **Pre-Seeded Demos:**
+  - `SAMAJ-1947` — Cozy 3-tree, 25-member **Desai–Patel Parivar** (Master PIN `1947`, Editor PIN `2026`).
+  - `SAMAJ-500` — Flagship 10-tree, 500-member, 6-generation **Grand Charotar Super-Samaj** (Master PIN `1947`, Editor PIN `2026`).

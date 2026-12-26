@@ -10,6 +10,9 @@ import {
   UserCheck,
   Trees,
   UserPlus,
+  Briefcase,
+  Flame,
+  Sparkles,
   X
 } from "lucide-react";
 import {
@@ -18,15 +21,19 @@ import {
   getInitials,
   getParentsOf,
   getSiblingsOf,
-  getSpousesOf
+  getSpousesOf,
+  isMemberDeceased,
+  resolveCharacterAppearance
 } from "../../shared/genealogy.js";
 import {
   HERITAGE_AVATAR_COLORS,
   type FamilyUser,
   type MemberNode,
   type PublicFamilyState,
+  type CharacterAppearance,
   type RelationType
 } from "../../shared/types.js";
+import { CharacterCustomizer } from "./CharacterCustomizer.js";
 
 interface ProfileDrawerProps {
   member: MemberNode;
@@ -63,7 +70,7 @@ export function ProfileDrawer({
   onLinkExisting,
   onCreateLinkedMember
 }: ProfileDrawerProps) {
-  const [tab, setTab] = useState<"details" | "edit" | "link">("details");
+  const [tab, setTab] = useState<"details" | "avatar" | "edit" | "link">("details");
   const [busy, setBusy] = useState(false);
 
   // Edit form state
@@ -77,6 +84,12 @@ export function ProfileDrawer({
   const [bio, setBio] = useState(member.bio ?? "");
   const [generation, setGeneration] = useState(member.generation);
   const [avatarColor, setAvatarColor] = useState(member.avatarColor);
+  const [profession, setProfession] = useState(member.profession ?? "");
+  const [anniversary, setAnniversary] = useState(member.anniversary ?? "");
+  const [isDeceased, setIsDeceased] = useState(isMemberDeceased(member));
+  const [avatarDraft, setAvatarDraft] = useState<CharacterAppearance>(() =>
+    resolveCharacterAppearance(member)
+  );
 
   // Link relative state
   const [linkMode, setLinkMode] = useState<"create" | "existing">("create");
@@ -101,6 +114,10 @@ export function ProfileDrawer({
     setBio(member.bio ?? "");
     setGeneration(member.generation);
     setAvatarColor(member.avatarColor);
+    setProfession(member.profession ?? "");
+    setAnniversary(member.anniversary ?? "");
+    setIsDeceased(isMemberDeceased(member));
+    setAvatarDraft(resolveCharacterAppearance(member));
   }, [member]);
 
   const parents = getParentsOf(state.members, member.id);
@@ -131,12 +148,26 @@ export function ProfileDrawer({
         nickname: nickname.trim() || undefined,
         birthDate: birthDate.trim() || undefined,
         deathYear: deathYear.trim() || undefined,
+        passedYear: deathYear.trim() || undefined,
+        isDeceased: isDeceased || Boolean(deathYear.trim()),
+        anniversary: anniversary.trim() || undefined,
+        profession: profession.trim() || undefined,
         birthPlace: birthPlace.trim() || undefined,
         currentCity: currentCity.trim() || undefined,
         bio: bio.trim() || undefined,
         generation: Number(generation) || member.generation,
         avatarColor
       });
+      setTab("details");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveAvatar = async () => {
+    setBusy(true);
+    try {
+      await onUpdateMember(member.id, { avatar: avatarDraft });
       setTab("details");
     } finally {
       setBusy(false);
@@ -265,7 +296,7 @@ export function ProfileDrawer({
         </div>
 
         {/* Sub-tabs */}
-        <div className="grid grid-cols-3 gap-1.5 mt-4 bg-[#120B17] p-1 rounded-xl border border-[#D4942A]/25">
+        <div className="grid grid-cols-4 gap-1 mt-4 bg-[#120B17] p-1 rounded-xl border border-[#D4942A]/25">
           <button
             type="button"
             onClick={() => setTab("details")}
@@ -276,6 +307,18 @@ export function ProfileDrawer({
             }`}
           >
             Profile
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("avatar")}
+            className={`py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer ${
+              tab === "avatar"
+                ? "bg-[#D4942A]/25 text-[#F5CE75]"
+                : "text-[#E6C687]/65 hover:text-[#FAF3E6]"
+            }`}
+          >
+            <Sparkles className="w-3 h-3" />
+            Avatar
           </button>
           <button
             type="button"
@@ -315,6 +358,29 @@ export function ProfileDrawer({
                 <span className="font-semibold">Birthday:</span>
                 <span>{member.birthDate || "Not yet recorded"}</span>
               </div>
+              {member.anniversary && (
+                <div className="flex items-center gap-2 text-[#3B2314]">
+                  <Heart className="w-4 h-4 text-[#B84A27] shrink-0" />
+                  <span className="font-semibold">Anniversary:</span>
+                  <span>{member.anniversary}</span>
+                </div>
+              )}
+              {member.profession && (
+                <div className="flex items-center gap-2 text-[#3B2314]">
+                  <Briefcase className="w-4 h-4 text-[#1F6E6C] shrink-0" />
+                  <span className="font-semibold">Profession:</span>
+                  <span>{member.profession}</span>
+                </div>
+              )}
+              {isMemberDeceased(member) && (
+                <div className="flex items-center gap-2 text-amber-900 bg-amber-100/80 rounded-lg px-2.5 py-1.5 border border-amber-300/60">
+                  <Flame className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span className="font-semibold text-xs">
+                    Smriti Memorial Diya lit on porch
+                    {member.passedYear || member.deathYear ? ` (Passed ${member.passedYear || member.deathYear})` : ""}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center gap-2 text-[#3B2314]">
                 <MapPin className="w-4 h-4 text-[#9E2A2B] shrink-0" />
                 <span className="font-semibold">Birthplace (Gam):</span>
@@ -402,6 +468,30 @@ export function ProfileDrawer({
           </>
         )}
 
+        {tab === "avatar" && (
+          <div className="space-y-4">
+            <div className="parchment-card rounded-xl p-3.5">
+              <CharacterCustomizer
+                value={avatarDraft}
+                onChange={setAvatarDraft}
+                onReset={() => setAvatarDraft(resolveCharacterAppearance({ ...member, avatar: undefined }))}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleSaveAvatar}
+              className="w-full rounded-xl bg-gradient-to-r from-[#C4811E] to-[#E2A53B] text-[#1A1020] font-semibold py-2.5 text-xs shadow cursor-pointer disabled:opacity-50"
+            >
+              {busy
+                ? "Updating 3D Character..."
+                : canEditDirectly
+                  ? "Save 3D Character & Sync Grove"
+                  : "Submit Character Look for Kula Pramukh Approval"}
+            </button>
+          </div>
+        )}
+
         {tab === "edit" && (
           <form onSubmit={handleSaveEdit} className="space-y-3">
             {!canEditDirectly && (
@@ -437,6 +527,29 @@ export function ProfileDrawer({
                 placeholder="Edison, NJ"
               />
             </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field
+                label="Profession"
+                value={profession}
+                onChange={setProfession}
+                placeholder="Architect, Physician..."
+              />
+              <Field
+                label="Anniversary (MM-DD)"
+                value={anniversary}
+                onChange={setAnniversary}
+                placeholder="11-26"
+              />
+            </div>
+            <label className="flex items-center gap-2 rounded-lg bg-[#120B17] border border-[#D4942A]/30 px-3 py-2 text-xs text-[#F5CE75] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isDeceased}
+                onChange={(e) => setIsDeceased(e.target.checked)}
+                className="accent-[#F0B94B]"
+              />
+              <span>Honor as Smriti Ancestor (lights golden Memorial Diya on 3D porch)</span>
+            </label>
             <div className="grid grid-cols-2 gap-2.5 items-center">
               <div>
                 <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">

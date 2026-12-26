@@ -289,4 +289,51 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(created.body.state.subTrees).toHaveLength(1);
     expect(created.body.state.members).toHaveLength(1);
   });
+
+  it("serves pre-seeded 500-member SAMAJ-500 and persists custom 3D avatar & Smriti fields", async () => {
+    const { app } = appBundle;
+    const joinRes = await request(app).post("/api/families/join").send({
+      code: "SAMAJ-500",
+      displayName: "Harishbhai Patel",
+      requestedRole: "master",
+      pin: "1947"
+    });
+    expect(joinRes.status).toBe(200);
+    expect(joinRes.body.state.members.length).toBe(500);
+    expect(joinRes.body.state.subTrees.length).toBe(10);
+
+    const token = joinRes.body.session.token as string;
+    const targetId = joinRes.body.state.members[2].id as string;
+
+    const patchRes = await request(app)
+      .patch(`/api/families/SAMAJ-500/members/${targetId}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        profession: "Master Architect",
+        anniversary: "11-26",
+        isDeceased: true,
+        passedYear: "2020",
+        avatar: {
+          skinTone: "#C68642",
+          attire: "sherwani",
+          primaryColor: "#8B2C5D",
+          accentColor: "#F0B94B",
+          hairStyle: "turban",
+          hairColor: "#1B1210",
+          glasses: true,
+          facialHair: "mustache",
+          bindiOrTilak: "tilak",
+          accessory: "diya"
+        }
+      });
+
+    expect(patchRes.status).toBe(200);
+    const updated = patchRes.body.state.members.find((m: { id: string }) => m.id === targetId);
+    expect(updated.profession).toBe("Master Architect");
+    expect(updated.anniversary).toBe("11-26");
+    expect(updated.isDeceased).toBe(true);
+    expect(updated.avatar.attire).toBe("sherwani");
+    expect(updated.avatar.hairStyle).toBe("turban");
+    expect(updated.avatar.glasses).toBe(true);
+  });
 });
