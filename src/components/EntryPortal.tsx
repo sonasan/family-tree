@@ -112,7 +112,7 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
             </div>
           </div>
           <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#E6C687]/85 font-serif-editorial italic text-lg">
-            Interactive 3D &amp; 2D multiplayer family lineage with Kula Pramukh approvals,
+            Interactive 3D Banyan Treehouse Village &amp; multiplayer family lineage with Kula Pramukh approvals,
             personal profiles, birthplaces (Gam), and full version control.
           </p>
           <div className="max-w-md mx-auto mt-3">

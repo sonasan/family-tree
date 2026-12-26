@@ -1,14 +1,14 @@
 # Family Tree · Samaj (સમાજ)
 
-An interactive **3D & 2D multiplayer Gujarati heritage family tree** with **Kula Pramukh approvals**, **Google-Doc-style role access**, **personal profiles**, **birthplace (*Gam*) & kinship tracing**, and **full version control with one-click rollback**.
+An all-3D interactive **Gujarati Banyan Treehouse Village (*Vata Vriksha*)** multiplayer family tree with **Kula Pramukh approvals**, **Google-Doc-style role access**, **personal profiles**, **birthplace (*Gam*) & kinship tracing**, and **full version control with one-click rollback**.
 
 ---
 
 ## Highlights
 
-- **Interactive 3D & 2D Views:**
-  - **3D Heritage View (Three.js):** Orbitable WebGL scene with golden generation strata rings, glowing Bezier lineage paths, sindoor-crimson marriage connectors with golden knots, high-DPI parchment medallion cards, ambient marigold gold dust particles, hover tooltips, and smooth click-to-focus camera animation (plus a clean 2D fallback if WebGL is unavailable).
-  - **2D Heritage View:** Smooth drag-pan, zoom, and Fit-to-View hierarchical SVG/HTML tree with Gujarati parchment cards, generation bands, and highlighted kinship paths.
+- **All-3D Living Treehouse World (Three.js):**
+  - Every family member inhabits a handcrafted miniature **3D Gujarati Haveli / Jharokha Treehouse** perched on the branches of a sacred Banyan Tree of Life (*Vata Vriksha*)—complete with teak decks & railings, warm amber glowing windows, tiered heritage roofs (*kalash* spires), dangling lanterns, aerial banyan roots (*vad-vayi*), and wooden-plank rope suspension bridges strung with fairy lights connecting married couples.
+  - Floating compact heritage nameplates hover cleanly above each roof; clicking any treehouse or nameplate smoothly flies the camera up to that pavilion and opens their Profile Drawer, while kinship traces illuminate golden sap trails along the connecting wooden branches.
 - **Old Gujarati Cultural Theme & Roles:**
   - Patola silk & sandstone haveli palette (marigold gold `#D4942A`, sindoor crimson `#9E2A2B`, royal velvet indigo `#140D19`, warm parchment `#FAF3E6`, peacock teal `#1F6E6C`) with `Cinzel`, `Cormorant Garamond`, `Plus Jakarta Sans`, and `Noto Serif Gujarati` (`સમાજ`).
   - **Kula Pramukh** (`કુળ પ્રમુખ` · *Family Master*): Full stewardship—approves/rejects proposals, manages member roles, toggles strict approval mode, and restores any previous version.

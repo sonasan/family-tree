@@ -16,7 +16,6 @@ import { KinshipModal } from "./components/KinshipModal.js";
 import { ProfileDrawer } from "./components/ProfileDrawer.js";
 import { SettingsModal } from "./components/SettingsModal.js";
 import { TopBar } from "./components/TopBar.js";
-import { TreeView2D } from "./components/TreeView2D.js";
 import { TreeView3D } from "./components/TreeView3D.js";
 import { VersionsDrawer } from "./components/VersionsDrawer.js";
 
@@ -32,7 +31,6 @@ export function App() {
     }
   });
   const [state, setState] = useState<PublicFamilyState | null>(null);
-  const [viewMode, setViewMode] = useState<"2d" | "3d">("3d");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [activeDrawer, setActiveDrawer] = useState<"none" | "approvals" | "versions">("none");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -50,7 +48,6 @@ export function App() {
     }, 4000);
   };
 
-  // Restore session on reload
   useEffect(() => {
     if (!session || state) return;
     api
@@ -65,42 +62,35 @@ export function App() {
       });
   }, [session, state]);
 
-  // Live SSE multiplayer subscription
   useEffect(() => {
     if (!session) return;
-    const unsubscribe = api.subscribeEvents(
-      session.familyCode,
-      session.token,
-      viewMode,
-      {
-        onState: (nextState) => {
-          setState(nextState);
-          const refreshedUser = nextState.users.find((u) => u.id === session.user.id);
-          if (refreshedUser) {
-            setSession((prev) => (prev ? { ...prev, user: refreshedUser } : null));
-          }
-        },
-        onPresence: (presence) => {
-          setState((prev) => (prev ? { ...prev, presence } : prev));
+    const unsubscribe = api.subscribeEvents(session.familyCode, session.token, "3d", {
+      onState: (nextState) => {
+        setState(nextState);
+        const refreshedUser = nextState.users.find((u) => u.id === session.user.id);
+        if (refreshedUser) {
+          setSession((prev) => (prev ? { ...prev, user: refreshedUser } : null));
         }
+      },
+      onPresence: (presence) => {
+        setState((prev) => (prev ? { ...prev, presence } : prev));
       }
-    );
+    });
     return unsubscribe;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.token, session?.familyCode]);
 
-  // Report active view / selected node to presence hub
   useEffect(() => {
     if (!session) return;
     api
       .updatePresence(session.familyCode, session.token, {
-        activeView: viewMode,
+        activeView: "3d",
         selectedMemberId: selectedMemberId ?? undefined
       })
       .catch(() => {
         // non-fatal
       });
-  }, [session, viewMode, selectedMemberId]);
+  }, [session, selectedMemberId]);
 
   const handleAuthenticated = (newSession: SessionInfo, initialState: PublicFamilyState) => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(newSession));
@@ -172,8 +162,6 @@ export function App() {
       <TopBar
         state={state}
         currentUser={currentUser}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         generationFilter={generationFilter}
@@ -195,46 +183,29 @@ export function App() {
             setActiveDrawer("none");
             setSelectedMemberId(currentUser.claimedMemberId);
           } else {
-            showToast("Click any member card and press 'Claim as My Profile' to link yourself.");
+            showToast("Click any treehouse and press 'Claim as My Profile' to link yourself.");
           }
         }}
         onLogout={handleLogout}
       />
 
-      {/* Main 3D / 2D Stage */}
+      {/* Full-Screen 3D Treehouse World */}
       <main className="relative flex-1 flex overflow-hidden">
-        {viewMode === "3d" ? (
-          <TreeView3D
-            layout={layout}
-            selectedMemberId={selectedMemberId}
-            claimedMemberId={currentUser.claimedMemberId}
-            highlightedIds={highlightedSet}
-            matchingIds={matchingIds}
-            onSelectMember={(id) => {
-              setActiveDrawer("none");
-              setSelectedMemberId(id);
-            }}
-            onSwitchTo2D={() => setViewMode("2d")}
-          />
-        ) : (
-          <TreeView2D
-            layout={layout}
-            selectedMemberId={selectedMemberId}
-            claimedMemberId={currentUser.claimedMemberId}
-            highlightedIds={highlightedSet}
-            matchingIds={matchingIds}
-            drawerOpen={Boolean(selectedMember || activeDrawer !== "none")}
-            onSelectMember={(id) => {
-              setActiveDrawer("none");
-              setSelectedMemberId(id);
-            }}
-          />
-        )}
+        <TreeView3D
+          layout={layout}
+          selectedMemberId={selectedMemberId}
+          claimedMemberId={currentUser.claimedMemberId}
+          highlightedIds={highlightedSet}
+          matchingIds={matchingIds}
+          onSelectMember={(id) => {
+            setActiveDrawer("none");
+            setSelectedMemberId(id);
+          }}
+        />
 
-        {/* Active Kinship Highlight Pill */}
         {highlightedPathIds.length > 0 && (
           <div className="absolute top-4 left-5 z-20 rounded-full bg-[#9E2A2B]/90 border border-[#F0B94B] px-3.5 py-1.5 text-xs text-[#FAF3E6] flex items-center gap-2 shadow-lg">
-            <span>Kinship path highlighted ({highlightedPathIds.length} relatives)</span>
+            <span>Kinship trail glowing ({highlightedPathIds.length} treehouses)</span>
             <button
               type="button"
               onClick={() => setHighlightedPathIds([])}
@@ -245,7 +216,6 @@ export function App() {
           </div>
         )}
 
-        {/* Profile Drawer */}
         {selectedMember && activeDrawer === "none" && (
           <ProfileDrawer
             member={selectedMember}
@@ -258,7 +228,7 @@ export function App() {
                 const res = await api.claimProfile(session.familyCode, session.token, memberId);
                 setState(res.state);
                 setSession((prev) => (prev ? { ...prev, user: res.user } : null));
-                showToast("Profile claimed! You can now update your own details directly.");
+                showToast("Treehouse claimed! You can now update your own details directly.");
               })
             }
             onUpdateMember={(memberId, patch) =>
@@ -284,7 +254,7 @@ export function App() {
                 if (res.applied) setSelectedMemberId(null);
                 showToast(
                   res.applied
-                    ? `Member removed (v${res.version?.versionNumber}).`
+                    ? `Treehouse removed (v${res.version?.versionNumber}).`
                     : "Removal proposal sent to Kula Pramukh."
                 );
               })
@@ -317,7 +287,7 @@ export function App() {
                 }
                 showToast(
                   res.applied
-                    ? `Added ${member.fullName} (v${res.version?.versionNumber}).`
+                    ? `Built treehouse for ${member.fullName} (v${res.version?.versionNumber}).`
                     : `Proposal to add ${member.fullName} sent to Kula Pramukh.`
                 );
               })
@@ -325,7 +295,6 @@ export function App() {
           />
         )}
 
-        {/* Approvals Drawer */}
         {activeDrawer === "approvals" && (
           <ApprovalsDrawer
             proposals={state.proposals}
@@ -358,7 +327,6 @@ export function App() {
           />
         )}
 
-        {/* Versions Drawer */}
         {activeDrawer === "versions" && (
           <VersionsDrawer
             versions={state.versions}
@@ -379,7 +347,6 @@ export function App() {
         )}
       </main>
 
-      {/* Modals */}
       {showAddModal && (
         <AddMemberModal
           state={state}
@@ -398,7 +365,7 @@ export function App() {
               }
               showToast(
                 res.applied
-                  ? `Added ${member.fullName} (v${res.version?.versionNumber}).`
+                  ? `Built treehouse for ${member.fullName} (v${res.version?.versionNumber}).`
                   : `Proposal to add ${member.fullName} sent for approval.`
               );
             })
@@ -447,7 +414,6 @@ export function App() {
         />
       )}
 
-      {/* Toast Notification */}
       {toast && (
         <div
           className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-full px-5 py-2.5 text-xs font-semibold shadow-2xl border backdrop-blur-md ${

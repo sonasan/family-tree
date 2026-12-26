@@ -1,13 +1,11 @@
 import React, { useState } from "react";
 import {
-  Box,
   Check,
   ClipboardCheck,
   Copy,
   GitBranch,
   History,
   LogOut,
-  Network,
   Plus,
   Search,
   Settings,
@@ -20,8 +18,6 @@ import { MandalaCrest, RoleBadge } from "./HeritageOrnaments.js";
 interface TopBarProps {
   state: PublicFamilyState;
   currentUser: FamilyUser;
-  viewMode: "2d" | "3d";
-  onViewModeChange: (mode: "2d" | "3d") => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   generationFilter: number | "all";
@@ -39,8 +35,6 @@ interface TopBarProps {
 export function TopBar({
   state,
   currentUser,
-  viewMode,
-  onViewModeChange,
   searchQuery,
   onSearchChange,
   generationFilter,
@@ -103,36 +97,8 @@ export function TopBar({
           </div>
         </div>
 
-        {/* Center: 3D/2D Switcher + Search + Generation Filter */}
+        {/* Center: Search + Generation Filter */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-[#110A16] p-1 border border-[#D4942A]/35">
-            <button
-              type="button"
-              onClick={() => onViewModeChange("3d")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                viewMode === "3d"
-                  ? "bg-gradient-to-r from-[#C4811E] to-[#E2A53B] text-[#1A1020] shadow"
-                  : "text-[#E6C687]/75 hover:text-[#FAF3E6]"
-              }`}
-            >
-              <Box className="w-3.5 h-3.5" />
-              3D Tree
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewModeChange("2d")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                viewMode === "2d"
-                  ? "bg-gradient-to-r from-[#C4811E] to-[#E2A53B] text-[#1A1020] shadow"
-                  : "text-[#E6C687]/75 hover:text-[#FAF3E6]"
-              }`}
-            >
-              <Network className="w-3.5 h-3.5" />
-              2D Tree
-            </button>
-          </div>
-
-          {/* Search */}
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[#E6C687]/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
@@ -140,11 +106,10 @@ export function TopBar({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search name or Gam..."
-              className="w-40 sm:w-52 rounded-lg bg-[#110A16] border border-[#D4942A]/30 pl-8 pr-3 py-1.5 text-xs text-[#FAF3E6] placeholder:text-[#E6C687]/45 focus:outline-none focus:border-[#F0B94B]"
+              className="w-44 sm:w-56 rounded-lg bg-[#110A16] border border-[#D4942A]/30 pl-8 pr-3 py-1.5 text-xs text-[#FAF3E6] placeholder:text-[#E6C687]/45 focus:outline-none focus:border-[#F0B94B]"
             />
           </div>
 
-          {/* Generation Filter */}
           <select
             value={generationFilter}
             onChange={(e) =>
@@ -164,11 +129,10 @@ export function TopBar({
 
         {/* Right: Actions + Presence + User */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Live Presence Avatars */}
           {state.presence.length > 0 && (
             <div
               className="hidden xl:flex items-center -space-x-1.5 mr-1"
-              title={`Online now: ${state.presence.map((p) => `${p.displayName} (${p.activeView.toUpperCase()})`).join(", ")}`}
+              title={`Online now: ${state.presence.map((p) => p.displayName).join(", ")}`}
             >
               {state.presence.slice(0, 4).map((p) => (
                 <div
@@ -191,10 +155,10 @@ export function TopBar({
             type="button"
             onClick={onOpenAddMember}
             className="rounded-lg bg-[#D4942A]/20 hover:bg-[#D4942A]/30 border border-[#D4942A]/55 px-2.5 py-1.5 text-xs font-semibold text-[#F5CE75] flex items-center gap-1 transition cursor-pointer"
-            title="Add or propose a new family member"
+            title="Add or propose a new family member treehouse"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Add Node</span>
+            <span className="hidden sm:inline">Add House</span>
           </button>
 
           <button
@@ -238,8 +202,8 @@ export function TopBar({
             className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/30 px-2 py-1.5 text-xs text-[#E6C687] flex items-center gap-1 transition cursor-pointer"
             title={
               currentUser.claimedMemberId
-                ? "Jump to your claimed profile"
-                : "Select a node to claim as your personal profile"
+                ? "Fly to your claimed treehouse"
+                : "Click a treehouse to claim it as your personal profile"
             }
           >
             <UserCircle2 className="w-3.5 h-3.5 text-[#F0B94B]" />

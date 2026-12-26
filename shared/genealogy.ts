@@ -154,7 +154,7 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
     const y2d = (totalGens - 1 - genIdx) * GEN_SPACING_Y;
 
     // 3D grows UPWARD from trunk crown (-1.2) into the blooming canopy (+10+)
-    const baseY3d = -1.2 + genIdx * 3.85;
+    const baseY3d = -0.4 + genIdx * 5.2;
 
     const flatMembers: MemberNode[] = [];
     const memberXs: number[] = [];
@@ -177,13 +177,13 @@ export function computeTreeLayout(members: MemberNode[]): ComputedTreeLayout {
 
     const maxAbsX = Math.max(1, ...memberXs.map((x) => Math.abs(x)));
     // Organic 3D crown arch: wider radial depth in upper generations
-    const crownRadius = 1.6 + genIdx * 1.9;
+    const crownRadius = 2.0 + genIdx * 2.2;
 
     flatMembers.forEach((member, idx) => {
       const x2d = memberXs[idx];
       placedX.set(member.id, x2d);
 
-      const x3d = x2d * 0.0175;
+      const x3d = x2d * 0.022;
       const norm = x2d / (maxAbsX + 260);
       // Slight dome lift in the center of upper tiers like a real Banyan crown
       const domeLift = genIdx > 0 ? Math.cos(norm * Math.PI * 0.5) * 0.85 : 0;
