@@ -7,3 +7,4 @@ server/data/
 .env
 .env.*
 coverage/
+.neon
