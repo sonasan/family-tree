@@ -21,9 +21,6 @@ interface TopBarProps {
   currentUser: FamilyUser;
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  generationFilter: number | "all";
-  onGenerationFilterChange: (g: number | "all") => void;
-  generations: number[];
   onOpenApprovals: () => void;
   onOpenVersions: () => void;
   onOpenKinship: () => void;
@@ -39,9 +36,6 @@ export function TopBar({
   currentUser,
   searchQuery,
   onSearchChange,
-  generationFilter,
-  onGenerationFilterChange,
-  generations,
   onOpenApprovals,
   onOpenVersions,
   onOpenKinship,
@@ -100,7 +94,7 @@ export function TopBar({
           </div>
         </div>
 
-        {/* Center: Search + Generation Filter */}
+        {/* Center: Search */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[#E6C687]/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -112,22 +106,6 @@ export function TopBar({
               className="w-44 sm:w-56 rounded-lg bg-[#110A16] border border-[#D4942A]/30 pl-8 pr-3 py-1.5 text-xs text-[#FAF3E6] placeholder:text-[#E6C687]/45 focus:outline-none focus:border-[#F0B94B]"
             />
           </div>
-
-          <select
-            value={generationFilter}
-            onChange={(e) =>
-              onGenerationFilterChange(e.target.value === "all" ? "all" : Number(e.target.value))
-            }
-            aria-label="Filter by generation"
-            className="rounded-lg bg-[#110A16] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]"
-          >
-            <option value="all">All Gens ({state.members.length})</option>
-            {generations.map((g) => (
-              <option key={g} value={g}>
-                Gen {g}
-              </option>
-            ))}
-          </select>
         </div>
 
         {/* Right: Actions + Presence + User */}

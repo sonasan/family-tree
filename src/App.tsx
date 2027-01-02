@@ -51,7 +51,6 @@ export function App() {
   const [showAtlasModal, setShowAtlasModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [generationFilter, setGenerationFilter] = useState<number | "all">("all");
   const [highlightedPathIds, setHighlightedPathIds] = useState<string[]>([]);
   const [toast, setToast] = useState<{ text: string; tone: "gold" | "error" } | null>(null);
 
@@ -136,22 +135,19 @@ export function App() {
   const matchingIds = useMemo(() => {
     if (!state) return null;
     const q = searchQuery.trim().toLowerCase();
-    const hasFilter = q.length > 0 || generationFilter !== "all";
-    if (!hasFilter) return null;
+    if (!q) return null;
     const set = new Set<string>();
     for (const m of state.members) {
-      const genOk = generationFilter === "all" || m.generation === generationFilter;
-      const textOk =
-        !q ||
+      const matches =
         m.fullName.toLowerCase().includes(q) ||
         (m.gujaratiName?.toLowerCase().includes(q) ?? false) ||
         (m.nickname?.toLowerCase().includes(q) ?? false) ||
         (m.birthPlace?.toLowerCase().includes(q) ?? false) ||
         (m.currentCity?.toLowerCase().includes(q) ?? false);
-      if (genOk && textOk) set.add(m.id);
+      if (matches) set.add(m.id);
     }
     return set;
-  }, [state, searchQuery, generationFilter]);
+  }, [state, searchQuery]);
 
   const highlightedSet = useMemo(() => new Set(highlightedPathIds), [highlightedPathIds]);
 
@@ -184,9 +180,6 @@ export function App() {
         currentUser={currentUser}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        generationFilter={generationFilter}
-        onGenerationFilterChange={setGenerationFilter}
-        generations={layout.generations}
         onOpenApprovals={() => {
           setSelectedMemberId(null);
           setActiveDrawer((d) => (d === "approvals" ? "none" : "approvals"));
