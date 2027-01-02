@@ -143,6 +143,8 @@ export interface MemberNode {
 
 export interface FamilyUser {
   id: string;
+  /** What they log in with. Missing only on accounts from before usernames, and when hidden from others. */
+  username?: string;
   displayName: string;
   role: Role;
   claimedMemberId?: string;
@@ -166,6 +168,13 @@ export interface UserCredentials {
 }
 
 export const MIN_PASSWORD_LENGTH = 8;
+
+export const USERNAME_RULE = "3 to 30 letters, numbers, dots, dashes or underscores";
+
+/** Capital letters do not matter in a username. */
+export function normalizeUsername(raw: unknown): string {
+  return typeof raw === "string" ? raw.trim().toLowerCase() : "";
+}
 
 export interface CreateMemberPayload {
   member: Omit<MemberNode, "id" | "updatedAt" | "updatedBy"> & { id?: string };

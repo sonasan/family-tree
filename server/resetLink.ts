@@ -30,7 +30,12 @@ try {
     const user = findUserByName(family, name);
     if (!user) throw new StoreError(`No account called "${name}" in ${family.code}.`, 404);
     const { resetCode } = store.createResetCode(family, user.id);
-    return { familyCode: family.code, displayName: user.displayName, resetCode };
+    return {
+      familyCode: family.code,
+      displayName: user.displayName,
+      username: user.username,
+      resetCode
+    };
   });
   console.log(buildResetLink(link, site.replace(/\/$/, "")));
   process.exit(0);

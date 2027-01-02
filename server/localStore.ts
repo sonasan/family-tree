@@ -4,7 +4,7 @@ import { withDerivedGenerations } from "../shared/familyChart.js";
 import type { FamilyTreeRecord } from "../shared/types.js";
 import { AttemptLimiter } from "./attemptLimiter.js";
 import { hashPassword, hashToken } from "./passwords.js";
-import { createSeedFamily, DEMO_ACCOUNT_IDS, DEMO_FAMILY_CODE, DEMO_MEMBER, DEMO_PASSWORD } from "./seed.js";
+import { createSeedFamily, DEMO_FAMILY_CODE, DEMO_MEMBER, DEMO_PASSWORD, DEMO_USERNAMES } from "./seed.js";
 import { ensureSubTreesMigrated, FamilyStore, findUserByName, type FamilyData } from "./store.js";
 import { createSuperFamilySeed, SUPER_FAMILY_CODE } from "./superSeed.js";
 
@@ -54,6 +54,10 @@ export class LocalStore extends FamilyStore {
     return Object.hasOwn(this.data.families, code);
   }
 
+  hasUsername(username: string): boolean {
+    return Boolean(this.findAccount(username));
+  }
+
   hasSession(token: string): boolean {
     return Object.hasOwn(this.data.sessions, hashToken(token));
   }
@@ -72,8 +76,14 @@ export class LocalStore extends FamilyStore {
       }
       if (!fam.isSample) continue;
       for (const user of fam.users) {
-        if (DEMO_ACCOUNT_IDS.includes(user.id) && !fam.credentials[user.id]) {
+        const demoUsername = DEMO_USERNAMES[user.id];
+        if (!demoUsername) continue;
+        if (!fam.credentials[user.id]) {
           fam.credentials[user.id] = { passwordHash: hashPassword(DEMO_PASSWORD) };
+          changed = true;
+        }
+        if (!user.username) {
+          user.username = demoUsername;
           changed = true;
         }
       }

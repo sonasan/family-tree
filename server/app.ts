@@ -109,7 +109,12 @@ export function createApp(options?: { storePath?: string; webDir?: string; datab
   };
   /** For people who are not logged in yet: the Family Code they typed says which family it is. */
   const changesByCode = (work: Work): Route => async (req, res) => {
-    const answer = await families.changeByCode(req.body?.code, (from) => work(req, from));
+    const { code, username } = req.body ?? {};
+    const answer = await families.changeByCode(code, (from) => work(req, from), username);
+    await answer(res);
+  };
+  const changesByUsername = (work: Work): Route => async (req, res) => {
+    const answer = await families.changeByUsername(req.body?.username, (from) => work(req, from));
     await answer(res);
   };
 
@@ -140,7 +145,7 @@ export function createApp(options?: { storePath?: string; webDir?: string; datab
 
   app.post(
     "/api/families/login",
-    changesByCode((req, store) => {
+    changesByUsername((req, store) => {
       const loggedIn = store.logIn(req.body ?? {});
       return (res) => {
         sendSession(req, res, loggedIn);
@@ -580,7 +585,11 @@ export function createApp(options?: { storePath?: string; webDir?: string; datab
       }
       const { user: target, resetCode } = store.createResetCode(family, req.params.userId);
       return (res) => {
-        res.status(201).json({ displayName: target.displayName, resetCode });
+        res.status(201).json({
+          displayName: target.displayName,
+          username: target.username,
+          resetCode
+        });
       };
     })
   );

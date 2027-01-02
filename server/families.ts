@@ -1,6 +1,7 @@
 import type { LocalStore } from "./localStore.js";
 import type { NeonFamilies } from "./neonFamilies.js";
-import { normalizeFamilyCode, type FamilyStore } from "./store.js";
+import { normalizeUsername } from "../shared/types.js";
+import { normalizeFamilyCode, usernameTaken, type FamilyStore } from "./store.js";
 
 type Work<T> = (store: FamilyStore) => T;
 
@@ -26,11 +27,28 @@ export class Families {
     return login ? this.neon!.change(login.session.familyCode, work) : work(this.local);
   }
 
-  /** Like change, for people who are not logged in and gave a Family Code. */
-  async changeByCode<T>(rawCode: unknown, work: Work<T>): Promise<T> {
+  /**
+   * Like change, for people who are not logged in and gave a Family Code. Logging in needs only a
+   * username, so a new one must not be in use in either place. Each place checks its own.
+   */
+  async changeByCode<T>(rawCode: unknown, work: Work<T>, newUsername?: unknown): Promise<T> {
+    if (!this.neon) return work(this.local);
     const code = normalizeFamilyCode(typeof rawCode === "string" ? rawCode : "");
-    if (!this.neon || this.local.hasFamily(code)) return work(this.local);
+    const username = normalizeUsername(newUsername);
+    if (this.local.hasFamily(code)) {
+      if (username && (await this.neon.findFamilyOf(username))) throw usernameTaken(username);
+      return work(this.local);
+    }
+    if (this.local.hasUsername(username)) throw usernameTaken(username);
     return this.neon.change(code, work);
+  }
+
+  /** Like change, for logging in. */
+  async changeByUsername<T>(rawUsername: unknown, work: Work<T>): Promise<T> {
+    const username = normalizeUsername(rawUsername);
+    if (!this.neon || !username || this.local.hasUsername(username)) return work(this.local);
+    const code = await this.neon.findFamilyOf(username);
+    return code ? this.neon.change(code, work) : work(this.local);
   }
 
   private async findNeonLogin(token: string | undefined) {

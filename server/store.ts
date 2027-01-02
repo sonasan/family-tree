@@ -1,7 +1,12 @@
 import crypto from "node:crypto";
 import { hasAncestryCycle, withDerivedGenerations } from "../shared/familyChart.js";
 import { applyProposalAction, computeMemberDiff } from "../shared/genealogy.js";
-import { MIN_PASSWORD_LENGTH, randomMedallionColor } from "../shared/types.js";
+import {
+  MIN_PASSWORD_LENGTH,
+  normalizeUsername,
+  randomMedallionColor,
+  USERNAME_RULE
+} from "../shared/types.js";
 import type {
   ApprovalProposal,
   FamilyTreeRecord,
@@ -66,6 +71,10 @@ export class StoreError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+export function usernameTaken(username: string): StoreError {
+  return new StoreError(`The username "${username}" is already taken. Please choose another one.`, 409);
 }
 
 export function normalizeFamilyCode(raw: string): string {
@@ -140,7 +149,12 @@ export function toPublicState(
     createdAt: fam.createdAt,
     subTrees: fam.subTrees,
     members: fam.members,
-    users: fam.users.map((u) => ({ ...u, hasPassword: hasPassword(fam, u.id) })),
+    // Admins see usernames, to help people who forgot theirs.
+    users: fam.users.map(({ username, ...u }) => ({
+      ...u,
+      ...(role === "master" && { username }),
+      hasPassword: hasPassword(fam, u.id)
+    })),
     proposals: fam.proposals,
     versions: role === "master" ? fam.versions : [],
     presence
@@ -203,6 +217,26 @@ export abstract class FamilyStore {
     return ensureSubTreesMigrated(fam);
   }
 
+  protected findAccount(
+    username: string
+  ): { family: FamilyTreeRecord; user: FamilyUser } | undefined {
+    if (!username) return undefined;
+    for (const family of Object.values(this.data.families)) {
+      const user = family.users.find((u) => u.username === username);
+      if (user) return { family, user };
+    }
+    return undefined;
+  }
+
+  private checkNewUsername(value: unknown): string {
+    const username = normalizeUsername(value);
+    if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)) {
+      throw new StoreError(`Choose a username with ${USERNAME_RULE}, starting with a letter or number.`, 400);
+    }
+    if (this.findAccount(username)) throw usernameTaken(username);
+    return username;
+  }
+
   authenticate(token: string | undefined, rawCode?: string): { family: FamilyTreeRecord; user: FamilyUser } {
     if (!token) {
       throw new StoreError("Please log in first.", 401);
@@ -228,6 +262,7 @@ export abstract class FamilyStore {
     name: string;
     ancestralGam?: string;
     description?: string;
+    username: string;
     password: string;
     founderName: string;
     founderGujaratiName?: string;
@@ -246,6 +281,7 @@ export abstract class FamilyStore {
       throw new StoreError("Family name is required.", 400);
     }
     const founderName = this.checkNewName(input.founderName);
+    const username = this.checkNewUsername(input.username);
     const passwordHash = hashPassword(checkNewPassword(input.password));
 
     const now = new Date().toISOString();
@@ -280,6 +316,7 @@ export abstract class FamilyStore {
 
     const founderUser: FamilyUser = {
       id: userId,
+      username,
       displayName: founderName,
       role: "master",
       claimedMemberId: founderMemberId,
@@ -356,13 +393,23 @@ export abstract class FamilyStore {
     }
   }
 
-  /** Sets a password, which also cancels any reset link and logs the account out everywhere. */
-  private setPassword(family: FamilyTreeRecord, user: FamilyUser, newPassword: unknown): NewSession {
+  /**
+   * Sets a password, which also cancels any reset link and logs the account out everywhere.
+   * Accounts from before usernames choose one at the same time.
+   */
+  private setPassword(
+    family: FamilyTreeRecord,
+    user: FamilyUser,
+    newPassword: unknown,
+    newUsername?: unknown
+  ): NewSession {
+    const username = user.username ?? this.checkNewUsername(newUsername);
     family.credentials[user.id] = {
       ...family.credentials[user.id],
       passwordHash: hashPassword(checkNewPassword(newPassword)),
       reset: undefined
     };
+    user.username = username;
     this.endSessions(family, user.id);
     this.dropUnusedMasterPin(family);
     return this.startSession(family, user);
@@ -388,7 +435,7 @@ export abstract class FamilyStore {
   }
 
   /** New accounts are always normal members. Only an admin can change that, in Settings. */
-  signUp(input: { code: string; displayName: string; password: string }): NewSession {
+  signUp(input: { code: string; displayName: string; username: string; password: string }): NewSession {
     const family = this.getFamilyRecord(asText(input.code));
     const displayName = this.checkNewName(input.displayName);
     if (findUserByName(family, displayName)) {
@@ -397,10 +444,12 @@ export abstract class FamilyStore {
         409
       );
     }
+    const username = this.checkNewUsername(input.username);
     const passwordHash = hashPassword(checkNewPassword(input.password));
     const now = new Date().toISOString();
     const user: FamilyUser = {
       id: this.makeId("usr"),
+      username,
       displayName,
       role: "member",
       joinedAt: now,
@@ -411,20 +460,15 @@ export abstract class FamilyStore {
     return this.startSession(family, user);
   }
 
-  logIn(input: { code: string; displayName: string; password: string }): NewSession {
-    const family = this.getFamilyRecord(asText(input.code));
-    const user = findUserByName(family, input.displayName);
-    const wrong = "That name and password do not match.";
-    if (!user) throw new StoreError(wrong, 403);
+  logIn(input: { username: string; password: string }): NewSession {
+    const wrong = "That username and password do not match.";
+    const account = this.findAccount(normalizeUsername(input.username));
+    if (!account) throw new StoreError(wrong, 403);
+    const { family, user } = account;
 
     const stored = family.credentials[user.id]?.passwordHash;
     if (!stored) {
-      throw new StoreError(
-        user.role === "master" && family.masterPin
-          ? 'This account has no password yet. Choose "Set a password with your Admin PIN" below.'
-          : "This account has no password yet. Ask your Family Admin for a password link.",
-        403
-      );
+      throw new StoreError("This account has no password yet. Ask your Family Admin for a password link.", 403);
     }
     this.checkSecret(
       `password:${family.code}:${user.id}`,
@@ -446,6 +490,7 @@ export abstract class FamilyStore {
     code: string;
     displayName: string;
     masterPin: string;
+    username: string;
     password: string;
   }): NewSession {
     const family = this.getFamilyRecord(asText(input.code));
@@ -457,7 +502,7 @@ export abstract class FamilyStore {
         Boolean(eligible && family.masterPin) && asText(input.masterPin).trim() === family.masterPin,
       "That name and Admin PIN do not match an account that still needs a password."
     );
-    return this.setPassword(family, user!, input.password);
+    return this.setPassword(family, user!, input.password, input.username);
   }
 
   changePassword(
@@ -490,7 +535,12 @@ export abstract class FamilyStore {
     return { user, resetCode };
   }
 
-  resetPassword(input: { code: string; resetCode: string; password: string }): NewSession {
+  resetPassword(input: {
+    code: string;
+    resetCode: string;
+    username?: string;
+    password: string;
+  }): NewSession {
     const family = this.getFamilyRecord(asText(input.code));
     const codeHash = hashToken(asText(input.resetCode));
     const user = family.users.find((u) => {
@@ -500,7 +550,7 @@ export abstract class FamilyStore {
     if (!user) {
       throw new StoreError("This password link has expired or was already used. Ask for a new one.", 403);
     }
-    const session = this.setPassword(family, user, input.password);
+    const session = this.setPassword(family, user, input.password, input.username);
     this.attempts.clear(`password:${family.code}:${user.id}`);
     return session;
   }

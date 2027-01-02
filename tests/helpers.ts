@@ -4,12 +4,33 @@ import { DEMO_PASSWORD } from "../server/seed.js";
 
 type App = ReturnType<typeof createApp>["app"];
 
-export function logIn(app: App, code: string, displayName: string, password = DEMO_PASSWORD) {
-  return request(app).post("/api/families/login").send({ code, displayName, password });
+const DEMO_LOGINS: Record<string, string> = {
+  "SAMAJ-1947 Harishbhai Patel": "demo-admin",
+  "SAMAJ-1947 Priya Patel": "demo-editor",
+  "SAMAJ-1947 Aarav Patel": "demo-member",
+  "SAMAJ-500 Harishbhai Patel": "demo-500"
+};
+
+/** The username that people in the tests choose: "Kush Patel" is kush.patel. */
+export function usernameFor(displayName: string, code = ""): string {
+  const own = displayName.trim().toLowerCase().replace(/\s+/g, ".");
+  return DEMO_LOGINS[`${code} ${displayName}`] ?? own;
 }
 
-export function signUp(app: App, code: string, displayName: string, password = "a-good-password") {
-  return request(app).post("/api/families/signup").send({ code, displayName, password });
+export function logIn(app: App, code: string, displayName: string, password = DEMO_PASSWORD) {
+  return request(app)
+    .post("/api/families/login")
+    .send({ username: usernameFor(displayName, code), password });
+}
+
+export function signUp(
+  app: App,
+  code: string,
+  displayName: string,
+  password = "a-good-password",
+  username = usernameFor(displayName)
+) {
+  return request(app).post("/api/families/signup").send({ code, displayName, username, password });
 }
 
 /** The login cookie from a response, ready to send back. */

@@ -4,7 +4,13 @@ import type { FamilyTreeRecord, FamilyUser, MemberNode, SubTree } from "../share
 export const DEMO_FAMILY_CODE = "SAMAJ-1947";
 /** Every demo account uses this password, which is shown on the login page. */
 export const DEMO_PASSWORD = "samaj-demo";
-export const DEMO_ACCOUNT_IDS = ["u_seed_master", "u_seed_editor", "u_seed_member", "u_super_master"];
+/** Usernames of the demo accounts by user id. */
+export const DEMO_USERNAMES: Record<string, string> = {
+  u_seed_master: "demo-admin",
+  u_seed_editor: "demo-editor",
+  u_seed_member: "demo-member",
+  u_super_master: "demo-500"
+};
 
 /** The demo member. Also added to demo families saved before accounts had passwords. */
 export const DEMO_MEMBER: FamilyUser = {

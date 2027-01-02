@@ -1,6 +1,11 @@
 import React, { useState } from "react";
 import { ArrowRight, KeyRound, PlusCircle, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
-import { MIN_PASSWORD_LENGTH, type PublicFamilyState, type SessionInfo } from "../../shared/types.js";
+import {
+  MIN_PASSWORD_LENGTH,
+  USERNAME_RULE,
+  type PublicFamilyState,
+  type SessionInfo
+} from "../../shared/types.js";
 import { api } from "../api.js";
 import type { ResetLink } from "../../shared/resetLink.js";
 import { MandalaCrest, ToranDivider } from "./HeritageOrnaments.js";
@@ -41,6 +46,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
   // Shared by every way of entering a family
   const [code, setCode] = useState(resetLink?.familyCode ?? "");
   const [displayName, setDisplayName] = useState(resetLink?.displayName ?? "");
+  const [username, setUsername] = useState(resetLink?.username ?? "");
   const [masterPin, setMasterPin] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -61,10 +67,9 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
     setPassword("");
   };
 
-  const fillDemo = (familyCode: string, name: string) => {
+  const fillDemo = (demoUsername: string) => {
     switchMode("login");
-    setCode(familyCode);
-    setDisplayName(name);
+    setUsername(demoUsername);
     setPassword(DEMO_PASSWORD);
   };
 
@@ -84,11 +89,14 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
     e.preventDefault();
     void enter(() => {
       if (resetLink && mode === "reset") {
-        return api.resetPassword({ code, resetCode: resetLink.resetCode, password });
+        const newUsername = resetLink.username ? undefined : username;
+        return api.resetPassword({ code, resetCode: resetLink.resetCode, username: newUsername, password });
       }
-      if (mode === "signup") return api.signUp({ code, displayName, password });
-      if (mode === "pin") return api.setMasterPassword({ code, displayName, masterPin, password });
-      return api.logIn({ code, displayName, password });
+      if (mode === "signup") return api.signUp({ code, displayName, username, password });
+      if (mode === "pin") {
+        return api.setMasterPassword({ code, displayName, masterPin, username, password });
+      }
+      return api.logIn({ username, password });
     });
   };
 
@@ -100,6 +108,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
         name: familyName,
         ancestralGam,
         description,
+        username,
         password,
         founderName,
         founderGujaratiName: founderGujaratiName || undefined,
@@ -110,6 +119,30 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
   };
 
   const choosing = mode !== "login";
+  const usernameField = (
+    <div>
+      <label htmlFor="username" className={labelClass}>
+        {choosing ? "Choose a Username" : "Username"}
+      </label>
+      <input
+        id="username"
+        type="text"
+        required
+        minLength={choosing ? 3 : undefined}
+        maxLength={choosing ? 30 : undefined}
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+        placeholder="e.g. kush.patel"
+        className={inputClass}
+      />
+      {choosing && (
+        <p className="mt-1.5 text-xs text-[#E6C687]/75">You log in with this. Use {USERNAME_RULE}.</p>
+      )}
+    </div>
+  );
   const passwordField = (
     <div>
       <label htmlFor="password" className={labelClass}>
@@ -191,9 +224,30 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                     <p className="text-sm text-[#FAF3E6]">
                       Choose a new password for <strong>{displayName || "your account"}</strong> in{" "}
                       <span className="font-mono">{code}</span>.
+                      {resetLink?.username && (
+                        <>
+                          {" "}
+                          Your username is <strong className="font-mono">{resetLink.username}</strong>.
+                        </>
+                      )}
                     </p>
-                  ) : (
+                  ) : mode === "login" ? null : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="full-name" className={labelClass}>
+                          Your Full Name
+                        </label>
+                        <input
+                          id="full-name"
+                          type="text"
+                          required
+                          autoComplete="name"
+                          value={displayName}
+                          onChange={(e) => setDisplayName(e.target.value)}
+                          placeholder="e.g. Kush Patel"
+                          className={inputClass}
+                        />
+                      </div>
                       <div>
                         <label htmlFor="family-code" className={labelClass}>
                           Family Code
@@ -206,21 +260,6 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                           onChange={(e) => setCode(e.target.value.toUpperCase())}
                           placeholder="e.g. PATEL-2026"
                           className={`${inputClass} font-mono tracking-wider`}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="full-name" className={labelClass}>
-                          Your Full Name
-                        </label>
-                        <input
-                          id="full-name"
-                          type="text"
-                          required
-                          autoComplete="username"
-                          value={displayName}
-                          onChange={(e) => setDisplayName(e.target.value)}
-                          placeholder="e.g. Kush Patel"
-                          className={inputClass}
                         />
                       </div>
                     </div>
@@ -245,6 +284,8 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                       </p>
                     </div>
                   )}
+
+                  {!(mode === "reset" && resetLink?.username) && usernameField}
 
                   {passwordField}
 
@@ -276,7 +317,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
 
                   {mode === "login" && (
                     <div className="text-xs text-[#E6C687]/75 space-y-1.5">
-                      <p>Forgot your password? Ask your Family Admin for a password link.</p>
+                      <p>Forgot your username or password? Your Family Admin can send you a password link.</p>
                       <button
                         type="button"
                         onClick={() => switchMode("pin")}
@@ -384,6 +425,8 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                     </div>
                   </div>
 
+                  {usernameField}
+
                   {passwordField}
 
                   <div>
@@ -435,7 +478,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
               <div className="mt-3.5 space-y-2">
                 <button
                   type="button"
-                  onClick={() => fillDemo("SAMAJ-500", "Harishbhai Patel")}
+                  onClick={() => fillDemo("demo-500")}
                   className="w-full text-left rounded-xl px-3.5 py-2.5 bg-gradient-to-r from-[#8B2C5D] via-[#B84A27] to-[#C97E1F] hover:brightness-110 text-[#FAF3E6] transition flex items-center justify-between shadow-md cursor-pointer"
                 >
                   <div>
@@ -443,7 +486,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                       ✨ Explore 500-Member Family
                     </div>
                     <div className="text-[11px] text-amber-100/90">
-                      Code: <span className="font-mono font-semibold">SAMAJ-500</span> · 10 connected trees · 6 generations
+                      <span className="font-mono font-semibold">demo-500</span> · 10 connected trees · 6 generations
                     </div>
                   </div>
                   <Sparkles className="w-4 h-4 text-amber-200 shrink-0" />
@@ -451,7 +494,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
 
                 <button
                   type="button"
-                  onClick={() => fillDemo("SAMAJ-1947", "Harishbhai Patel")}
+                  onClick={() => fillDemo("demo-admin")}
                   className="w-full text-left rounded-xl px-3.5 py-2.5 bg-[#3B2314] hover:bg-[#4F301C] text-[#FAF3E6] transition flex items-center justify-between cursor-pointer"
                 >
                   <div>
@@ -459,7 +502,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                       Family Admin
                     </div>
                     <div className="text-[11px] text-[#E6C687]/80">
-                      Harishbhai Patel
+                      Harishbhai Patel · <span className="font-mono">demo-admin</span>
                     </div>
                   </div>
                   <ShieldCheck className="w-4 h-4 text-[#F0B94B]" />
@@ -467,7 +510,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
 
                 <button
                   type="button"
-                  onClick={() => fillDemo("SAMAJ-1947", "Priya Patel")}
+                  onClick={() => fillDemo("demo-editor")}
                   className="w-full text-left rounded-xl px-3.5 py-2.5 bg-[#1F6E6C]/15 hover:bg-[#1F6E6C]/25 border border-[#1F6E6C]/40 text-[#3B2314] transition flex items-center justify-between cursor-pointer"
                 >
                   <div>
@@ -475,7 +518,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                       Editor
                     </div>
                     <div className="text-[11px] text-[#5B3B24]">
-                      Priya Patel
+                      Priya Patel · <span className="font-mono">demo-editor</span>
                     </div>
                   </div>
                   <Users className="w-4 h-4 text-[#165250]" />
@@ -483,7 +526,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
 
                 <button
                   type="button"
-                  onClick={() => fillDemo("SAMAJ-1947", "Aarav Patel")}
+                  onClick={() => fillDemo("demo-member")}
                   className="w-full text-left rounded-xl px-3.5 py-2.5 bg-[#9E2A2B]/10 hover:bg-[#9E2A2B]/20 border border-[#9E2A2B]/35 text-[#3B2314] transition flex items-center justify-between cursor-pointer"
                 >
                   <div>
@@ -491,7 +534,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                       Member (Read-Only + Suggestions)
                     </div>
                     <div className="text-[11px] text-[#5B3B24]">
-                      Aarav Patel
+                      Aarav Patel · <span className="font-mono">demo-member</span>
                     </div>
                   </div>
                   <Users className="w-4 h-4 text-[#8C1F20]" />

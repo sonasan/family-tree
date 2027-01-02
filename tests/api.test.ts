@@ -415,6 +415,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
       code: "PATEL-2026",
       name: "Patel Heritage Parivar",
       ancestralGam: "Nadiad, Gujarat",
+      username: "kush.patel",
       password: "a-good-password",
       founderName: "Kush Patel",
       founderGujaratiName: "કુશ પટેલ",

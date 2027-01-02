@@ -31,6 +31,7 @@ export async function useDatabase<T>(step: () => Promise<T>): Promise<T> {
   try {
     return await step();
   } catch (err) {
+    if (err instanceof StoreError) throw err;
     console.error("[Neon]", err instanceof Error ? err.message : err);
     throw new StoreError("The family trees cannot be reached right now. Please try again in a minute.", 503);
   }
@@ -65,7 +66,14 @@ const TABLES = [
     created_at timestamptz not null,
     expires_at timestamptz not null
   )`,
-  `create index if not exists sessions_family_code on sessions (family_code)`
+  `create index if not exists sessions_family_code on sessions (family_code)`,
+  // Usernames are also in families.data. This table keeps them unique and finds the family for a login.
+  `create table if not exists usernames (
+    username text primary key,
+    family_code text not null references families (code) on delete cascade,
+    user_id text not null,
+    unique (family_code, user_id)
+  )`
 ];
 
 export async function createTables(database: Database): Promise<void> {

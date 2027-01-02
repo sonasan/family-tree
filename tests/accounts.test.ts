@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../server/app.js";
 import { DEMO_FAMILY_CODE } from "../server/seed.js";
 import { buildResetLink, readResetLink } from "../shared/resetLink.js";
-import { cookieOf, logIn, signUp } from "./helpers.js";
+import { cookieOf, logIn, signUp, usernameFor } from "./helpers.js";
 
 const CODE = "PATEL-2026";
 const FOUNDER = "Kush Patel";
@@ -30,8 +30,10 @@ describe("accounts and logging in", () => {
       .send({ role });
   const makeLink = (cookie: string, userId: string) =>
     request(app()).post(`/api/families/${CODE}/users/${userId}/reset-link`).set("Cookie", cookie);
-  const useLink = (resetCode: string, password: string) =>
-    request(app()).post("/api/families/reset-password").send({ code: CODE, resetCode, password });
+  const useLink = (resetCode: string, password: string, username?: string) =>
+    request(app())
+      .post("/api/families/reset-password")
+      .send({ code: CODE, resetCode, username, password });
   /** Moves the clock without stopping the timers that requests need. */
   const later = (ms: number) => {
     const target = Date.now() + ms;
@@ -45,7 +47,7 @@ describe("accounts and logging in", () => {
     bundle = createApp({ storePath });
     const created = await request(app())
       .post("/api/families")
-      .send({ code: CODE, name: "Patel Parivar", password: PASSWORD, founderName: FOUNDER });
+      .send({ code: CODE, name: "Patel Parivar", username: "kush.patel", password: PASSWORD, founderName: FOUNDER });
     master = cookieOf(created);
     founderId = created.body.session.user.id;
   });
@@ -61,6 +63,7 @@ describe("accounts and logging in", () => {
       const res = await request(app()).post("/api/families/signup").send({
         code: CODE,
         displayName: "Asha Patel",
+        username: "asha.patel",
         password: PASSWORD,
         role: "master",
         requestedRole: "master"
@@ -75,6 +78,31 @@ describe("accounts and logging in", () => {
       }
       expect((await logIn(app(), CODE, FOUNDER, "my-own-password")).status).toBe(403);
       expect((await whoAmI(master)).role).toBe("master");
+    });
+
+    it("needs a username that nobody has, in any family", async () => {
+      const signUpAs = (username: string, code = CODE) =>
+        signUp(app(), code, `Someone called ${username}`, PASSWORD, username);
+      for (const bad of ["", "ab", "a".repeat(31), "has space", "asha@example.com", ".asha", "આશા"]) {
+        expect((await signUpAs(bad)).status).toBe(400);
+      }
+      for (const taken of ["kush.patel", " Kush.Patel ", "demo-admin"]) {
+        expect((await signUpAs(taken)).status).toBe(409);
+        expect((await signUpAs(taken, DEMO_FAMILY_CODE)).status).toBe(409);
+      }
+      expect((await signUpAs("Asha_P-1")).body.session.user.username).toBe("asha_p-1");
+      const loggedIn = await request(app())
+        .post("/api/families/login")
+        .send({ username: " ASHA_P-1 ", password: PASSWORD });
+      expect(loggedIn.body.session).toMatchObject({ familyCode: CODE, user: { username: "asha_p-1" } });
+    });
+
+    it("shows other people's usernames only to admins", async () => {
+      const asha = await signUp(app(), CODE, "Asha Patel");
+      expect(asha.body.session.user.username).toBe("asha.patel");
+      expect(JSON.stringify(asha.body.state)).not.toContain("kush.patel");
+      const seen = await request(app()).get(`/api/families/${CODE}`).set("Cookie", master);
+      expect(seen.body.state.users.map((u: any) => u.username)).toEqual(["kush.patel", "asha.patel"]);
     });
 
     it("needs a real family code, a name and a long enough password", async () => {
@@ -197,7 +225,7 @@ describe("accounts and logging in", () => {
       const https = await request(app())
         .post("/api/families/login")
         .set("X-Forwarded-Proto", "https")
-        .send({ code: CODE, displayName: FOUNDER, password: PASSWORD });
+        .send({ username: "kush.patel", password: PASSWORD });
       expect(https.headers["set-cookie"][0]).toMatch(/Secure/);
 
       const url = `/api/families/${CODE}`;
@@ -295,7 +323,7 @@ describe("accounts and logging in", () => {
     const pinLogin = (displayName: string, masterPin: string, password = PASSWORD) =>
       request(app())
         .post("/api/families/master-password")
-        .send({ code: CODE, displayName, masterPin, password });
+        .send({ code: CODE, displayName, masterPin, username: usernameFor(displayName), password });
 
     beforeEach(async () => {
       await signUp(app(), CODE, "Asha Patel");
@@ -307,6 +335,7 @@ describe("accounts and logging in", () => {
         delete family.credentials;
         family.masterPin = "4321";
         family.editorPin = "8765";
+        for (const user of family.users) delete user.username;
       }
       const family = saved.families[CODE];
       family.users.find((u: any) => u.displayName === "Ravi Patel").role = "master";
@@ -318,7 +347,7 @@ describe("accounts and logging in", () => {
     });
 
     it("lets each old admin set a password with the PIN once, then drops the PIN", async () => {
-      expect((await logIn(app(), CODE, FOUNDER, "anything")).body.error).toMatch(/Admin PIN/);
+      expect((await logIn(app(), CODE, FOUNDER, "anything")).status).toBe(403);
       expect((await pinLogin(FOUNDER, "0000")).status).toBe(403);
       const first = await pinLogin(FOUNDER, "4321");
       expect(first.status).toBe(200);
@@ -335,14 +364,17 @@ describe("accounts and logging in", () => {
       expect((await pinLogin("Asha Patel", "4321")).status).toBe(403);
       expect((await pinLogin("Nobody", "4321")).status).toBe(403);
       expect((await signUp(app(), CODE, "Asha Patel")).status).toBe(409);
-      expect((await logIn(app(), CODE, "Asha Patel", "")).body.error).toMatch(/password link/);
+      expect((await logIn(app(), CODE, "Asha Patel", "")).status).toBe(403);
 
       const entered = await pinLogin(FOUNDER, "4321");
       const asha = entered.body.state.users.find((u: any) => u.displayName === "Asha Patel");
       expect(asha.hasPassword).toBe(false);
       expect((await setRole(cookieOf(entered), asha.id, "master")).status).toBe(400);
       const { resetCode } = (await makeLink(cookieOf(entered), asha.id)).body;
-      expect((await useLink(resetCode, PASSWORD)).status).toBe(200);
+      expect((await useLink(resetCode, PASSWORD)).status).toBe(400);
+      expect((await useLink(resetCode, PASSWORD, "kush.patel")).status).toBe(409);
+      expect((await useLink(resetCode, PASSWORD, "asha.patel")).status).toBe(200);
+      expect((await logIn(app(), CODE, "Asha Patel", PASSWORD)).status).toBe(200);
       expect((await setRole(cookieOf(entered), asha.id, "master")).status).toBe(200);
     });
 

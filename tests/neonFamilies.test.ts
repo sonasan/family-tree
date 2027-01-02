@@ -25,10 +25,10 @@ describe("families kept in Neon", () => {
   };
   type Server = ReturnType<typeof startServer>;
 
-  const create = ({ app }: Server, code = CODE) =>
+  const create = ({ app }: Server, code = CODE, username = "nisha.shah") =>
     request(app)
       .post("/api/families")
-      .send({ code, name: "Shah Family", password: PASSWORD, founderName: "Nisha Shah" });
+      .send({ code, name: "Shah Family", username, password: PASSWORD, founderName: "Nisha Shah" });
   const addPerson = ({ app }: Server, cookie: string, fullName: string) =>
     request(app).post(`/api/families/${CODE}/members`).set("Cookie", cookie).send({ member: { fullName } });
   const see = ({ app }: Server, cookie: string) =>
@@ -148,7 +148,40 @@ describe("families kept in Neon", () => {
     const both = await Promise.all([create(one), create(two)]);
     expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
     expect((await create(one, DEMO_FAMILY_CODE)).status).toBe(409);
-    expect((await logIn(one.app, "NOBODY-1", "Nisha Shah")).status).toBe(404);
+    expect((await signUp(one.app, "NOBODY-1", "Asha Shah")).status).toBe(404);
+  });
+
+  it("finds the family from the username alone", async () => {
+    const server = startServer();
+    await create(server);
+    const logInAs = (username: string, password = PASSWORD) =>
+      request(server.app).post("/api/families/login").send({ username, password });
+    expect((await logInAs("Nisha.Shah")).body.session.familyCode).toBe(CODE);
+    expect((await logInAs("demo-admin", "samaj-demo")).body.session.familyCode).toBe(DEMO_FAMILY_CODE);
+    const wrong = [await logInAs("nisha.shah", "wrong-password"), await logInAs("nobody.here"), await logInAs("")];
+    expect(wrong.map((r) => r.status)).toEqual([403, 403, 403]);
+    expect(new Set(wrong.map((r) => r.body.error)).size).toBe(1);
+  });
+
+  it("gives each username to one person only, in sample families too", async () => {
+    const [one, two] = [startServer(), startServer()];
+    const both = await Promise.all([create(one, "SHAH-1", "same.name"), create(two, "SHAH-2", "same.name")]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await count("families")).toBe(1);
+
+    const admin = cookieOf(await create(one));
+    expect((await signUp(one.app, CODE, "Asha Shah", PASSWORD, "same.name")).status).toBe(409);
+    expect((await signUp(one.app, CODE, "Asha Shah", PASSWORD, "demo-admin")).status).toBe(409);
+    expect((await signUp(one.app, DEMO_FAMILY_CODE, "Asha Shah", PASSWORD, "same.name")).status).toBe(409);
+    expect((await see(two, admin)).body.state.users).toHaveLength(1);
+
+    const asha = await signUp(one.app, CODE, "Asha Shah");
+    expect(asha.status).toBe(201);
+    await request(two.app)
+      .delete(`/api/families/${CODE}/users/${asha.body.session.user.id}`)
+      .set("Cookie", admin);
+    expect((await logIn(one.app, CODE, "Asha Shah", PASSWORD)).status).toBe(403);
+    expect((await signUp(two.app, CODE, "Another Asha", PASSWORD, "asha.shah")).status).toBe(201);
   });
 
   it("ends logins everywhere and never stores the login itself", async () => {

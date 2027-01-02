@@ -2,7 +2,7 @@ import type { FamilyTreeRecord } from "../shared/types.js";
 import { AttemptLimiter } from "./attemptLimiter.js";
 import { createTables, useDatabase, type Database, type Queryable } from "./database.js";
 import { hashToken } from "./passwords.js";
-import { FamilyStore, type FamilyData, type Session } from "./store.js";
+import { FamilyStore, usernameTaken, type FamilyData, type Session } from "./store.js";
 
 interface SavedFamily {
   /** Goes up with every change, which shows whether a copy in memory is still current. */
@@ -17,6 +17,10 @@ export interface NeonLogin {
 }
 
 const MAX_FAMILIES_IN_MEMORY = 50;
+
+function usernamesOf(family: FamilyTreeRecord | undefined): Map<string, string> {
+  return new Map(family?.users.flatMap((u) => (u.username ? [[u.username, u.id]] : [])));
+}
 
 function toSession(row: any): Session {
   return {
@@ -93,6 +97,14 @@ export class NeonFamilies {
     return rows[0] && { tokenHash, session: toSession(rows[0]), revision: rows[0].revision };
   }
 
+  async findFamilyOf(username: string): Promise<string | undefined> {
+    await this.prepare();
+    const { rows } = await useDatabase(() =>
+      this.database.query("select family_code from usernames where username = $1", [username])
+    );
+    return rows[0]?.family_code;
+  }
+
   async read<T>(login: NeonLogin, work: (store: FamilyStore) => T): Promise<T> {
     const code = login.session.familyCode;
     const saved = await useDatabase(() => this.load(this.database, code, login.revision));
@@ -150,7 +162,12 @@ export class NeonFamilies {
         this.attempts,
         this.database
       );
-      const oldVersions = new Set(saved?.family.versions.map((v) => v.id));
+      // Noted now, because the work changes the family itself.
+      const before = {
+        versions: new Set(saved?.family.versions.map((v) => v.id)),
+        usernames: usernamesOf(saved?.family),
+        sessions
+      };
       let result: T;
       try {
         result = work(store);
@@ -161,9 +178,9 @@ export class NeonFamilies {
       }
 
       const next = store.changed
-        ? await useDatabase(() => this.save(client, code, store, saved, oldVersions, sessions))
+        ? await useDatabase(() => this.save(client, code, store, saved, before))
         : saved;
-      if (next === "taken") throw new CodeJustTaken();
+      if (next === "code taken") throw new CodeJustTaken();
       await useDatabase(() => client.query("commit"));
       finished = true;
       if (next) this.remember(code, next);
@@ -183,9 +200,8 @@ export class NeonFamilies {
     code: string,
     store: FamilyInUse,
     saved: SavedFamily | undefined,
-    oldVersions: Set<string>,
-    oldSessions: Record<string, Session>
-  ): Promise<SavedFamily | "taken"> {
+    before: { versions: Set<string>; usernames: Map<string, string>; sessions: Record<string, Session> }
+  ): Promise<SavedFamily | "code taken"> {
     const family = store.contents.families[code];
     // Versions are large and never change, so each one is written once, in its own row.
     const { versions, ...data } = family;
@@ -200,10 +216,25 @@ export class NeonFamilies {
            on conflict (code) do nothing returning revision`,
           [code, JSON.stringify(data)]
         );
-    if (rows.length === 0) return "taken";
+    if (rows.length === 0) return "code taken";
+
+    const usernames = usernamesOf(family);
+    const freed = [...before.usernames.keys()].filter((name) => !usernames.has(name));
+    if (freed.length > 0) {
+      await client.query("delete from usernames where username = any($1::text[])", [freed]);
+    }
+    for (const [username, userId] of usernames) {
+      if (before.usernames.has(username)) continue;
+      const added = await client.query(
+        `insert into usernames (username, family_code, user_id) values ($1, $2, $3)
+         on conflict (username) do nothing returning username`,
+        [username, code, userId]
+      );
+      if (added.rows.length === 0) throw usernameTaken(username);
+    }
 
     for (const version of versions) {
-      if (oldVersions.has(version.id)) continue;
+      if (before.versions.has(version.id)) continue;
       await client.query(
         "insert into family_versions (family_code, id, version_number, data) values ($1, $2, $3, $4)",
         [code, version.id, version.versionNumber, JSON.stringify(version)]
@@ -217,12 +248,12 @@ export class NeonFamilies {
       ]);
     }
     const { sessions } = store.contents;
-    const ended = Object.keys(oldSessions).filter((hash) => !sessions[hash]);
+    const ended = Object.keys(before.sessions).filter((hash) => !sessions[hash]);
     if (ended.length > 0) {
       await client.query("delete from sessions where token_hash = any($1::text[])", [ended]);
     }
     for (const [hash, session] of Object.entries(sessions)) {
-      if (oldSessions[hash]) continue;
+      if (before.sessions[hash]) continue;
       await client.query(
         `insert into sessions (token_hash, family_code, user_id, created_at, expires_at)
          values ($1, $2, $3, $4, $5)`,

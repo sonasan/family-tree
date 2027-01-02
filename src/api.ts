@@ -51,6 +51,7 @@ export const api = {
     name: string;
     ancestralGam?: string;
     description?: string;
+    username: string;
     password: string;
     founderName: string;
     founderGujaratiName?: string;
@@ -64,11 +65,11 @@ export const api = {
     });
   },
 
-  signUp(payload: { code: string; displayName: string; password: string }) {
+  signUp(payload: { code: string; displayName: string; username: string; password: string }) {
     return request<LoggedIn>("/api/families/signup", { method: "POST", body: payload });
   },
 
-  logIn(payload: { code: string; displayName: string; password: string }) {
+  logIn(payload: { username: string; password: string }) {
     return request<LoggedIn>("/api/families/login", { method: "POST", body: payload });
   },
 
@@ -76,12 +77,14 @@ export const api = {
     code: string;
     displayName: string;
     masterPin: string;
+    username: string;
     password: string;
   }) {
     return request<LoggedIn>("/api/families/master-password", { method: "POST", body: payload });
   },
 
-  resetPassword(payload: { code: string; resetCode: string; password: string }) {
+  /** The username is only for accounts that do not have one yet. */
+  resetPassword(payload: { code: string; resetCode: string; username?: string; password: string }) {
     return request<LoggedIn>("/api/families/reset-password", { method: "POST", body: payload });
   },
 
@@ -98,7 +101,7 @@ export const api = {
   },
 
   createResetCode(code: string, userId: string) {
-    return request<{ displayName: string; resetCode: string }>(
+    return request<{ displayName: string; username?: string; resetCode: string }>(
       `/api/families/${encodeURIComponent(code)}/users/${encodeURIComponent(userId)}/reset-link`,
       { method: "POST" }
     );
