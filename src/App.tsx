@@ -341,7 +341,7 @@ export function App() {
             }`}
           >
             <Trees className="w-3.5 h-3.5" />
-            Whole Grove ({state.subTrees.length})
+            All Trees ({state.subTrees.length})
           </button>
 
           {state.subTrees.map((st) => {
@@ -380,7 +380,7 @@ export function App() {
               setShowSubTreeModal(true);
             }}
             className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-[#F5CE75] bg-[#D4942A]/18 hover:bg-[#D4942A]/30 border border-[#D4942A]/45 flex items-center gap-1 transition cursor-pointer"
-            title="Plant a new companion family sub-tree (Mosal / Sasural / Branch)"
+            title="Plant a new companion family sub-tree (in-laws or another branch)"
           >
             <Plus className="w-3 h-3" />
             Sub-Tree
@@ -611,7 +611,7 @@ export function App() {
                   versionId
                 );
                 setState(res.state);
-                showToast(`Restored grove snapshot as v${res.version.versionNumber}.`);
+                showToast(`Restored the tree as v${res.version.versionNumber}.`);
               })
             }
           />

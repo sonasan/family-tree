@@ -335,7 +335,7 @@ export function computeTreeLayout(
 
   const defaultMain: SubTree = {
     id: "main",
-    name: "Main Parivar",
+    name: "Main Family",
     ancestralGam: "Gujarat",
     accentColor: "#D4942A",
     createdAt: new Date(0).toISOString()

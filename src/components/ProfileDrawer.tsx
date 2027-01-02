@@ -493,14 +493,14 @@ export function ProfileDrawer({
                 <div className="flex items-center gap-2 text-amber-900 bg-amber-100/80 rounded-lg px-2.5 py-1.5 border border-amber-300/60">
                   <Flame className="w-4 h-4 text-amber-600 shrink-0" />
                   <span className="font-semibold text-xs">
-                    Smriti Memorial Diya lit on porch
+                    Memorial lamp lit on porch
                     {member.passedYear || member.deathYear ? ` (Passed ${member.passedYear || member.deathYear})` : ""}
                   </span>
                 </div>
               )}
               <div className="flex items-center gap-2 text-[#3B2314]">
                 <MapPin className="w-4 h-4 text-[#9E2A2B] shrink-0" />
-                <span className="font-semibold">Birthplace (Gam):</span>
+                <span className="font-semibold">Birthplace:</span>
                 <span>{member.birthPlace || "Not yet recorded"}</span>
               </div>
               {member.currentCity && (
@@ -513,7 +513,7 @@ export function ProfileDrawer({
               <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#D4942A]/25 text-xs text-[#3B2314]">
                 <span className="inline-flex items-center gap-1.5 font-semibold">
                   <Trees className="w-3.5 h-3.5 text-[#1F6E6C]" />
-                  {state.subTrees.find((s) => s.id === (member.subTreeId || state.subTrees[0]?.id))?.name ?? "Main Parivar"}
+                  {state.subTrees.find((s) => s.id === (member.subTreeId || state.subTrees[0]?.id))?.name ?? "Main Family"}
                 </span>
                 <button
                   type="button"
@@ -533,7 +533,7 @@ export function ProfileDrawer({
             {/* Family Links */}
             <div className="space-y-3.5">
               <RelationSection
-                title="Spouse · જીવનસાથી"
+                title="Spouse"
                 items={spouses}
                 icon={<Heart className="w-3.5 h-3.5 text-[#C53B3C]" />}
                 photoUrl={photoUrl}
@@ -541,21 +541,21 @@ export function ProfileDrawer({
                 onUnlink={(rel) => handleUnlink(rel, "spouse")}
               />
               <RelationSection
-                title="Parents · માતા-પિતા"
+                title="Parents"
                 items={parents}
                 photoUrl={photoUrl}
                 onSelect={onSelectMember}
                 onUnlink={(rel) => handleUnlink(rel, "parent")}
               />
               <RelationSection
-                title="Children · સંતાન"
+                title="Children"
                 items={children}
                 photoUrl={photoUrl}
                 onSelect={onSelectMember}
                 onUnlink={(rel) => handleUnlink(rel, "child")}
               />
               <RelationSection
-                title="Siblings · ભાઈ-બહેન"
+                title="Siblings"
                 items={siblings}
                 photoUrl={photoUrl}
                 onSelect={onSelectMember}
@@ -610,7 +610,7 @@ export function ProfileDrawer({
               {busy
                 ? "Updating 3D Character..."
                 : canEditDirectly
-                  ? "Save 3D Character & Sync Grove"
+                  ? "Save 3D Character"
                   : "Submit Character Look for Family Admin Approval"}
             </button>
           </div>
@@ -639,7 +639,7 @@ export function ProfileDrawer({
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <Field
-                label="Birthplace (Gam)"
+                label="Birthplace"
                 value={birthPlace}
                 onChange={setBirthPlace}
                 placeholder="Anand, Gujarat"
@@ -672,7 +672,7 @@ export function ProfileDrawer({
                 onChange={(e) => setIsDeceased(e.target.checked)}
                 className="accent-[#F0B94B]"
               />
-              <span>Honor as Smriti Ancestor (lights golden Memorial Diya on 3D porch)</span>
+              <span>Honor as an ancestor (lights a memorial lamp on their 3D porch)</span>
             </label>
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
@@ -802,7 +802,7 @@ export function ProfileDrawer({
                 <div className="grid grid-cols-2 gap-2.5">
                   <Field label="Birthday" type="date" value={newBirthDate} onChange={setNewBirthDate} />
                   <Field
-                    label="Birthplace (Gam)"
+                    label="Birthplace"
                     value={newBirthPlace}
                     onChange={setNewBirthPlace}
                     placeholder="Surat, Gujarat"

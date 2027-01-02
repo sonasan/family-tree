@@ -71,7 +71,6 @@ export function TopBar({
               <span className="font-heritage text-sm sm:text-base font-bold tracking-wider text-[#FAF3E6] truncate">
                 {state.name}
               </span>
-              <span className="hidden sm:inline font-gujarati text-xs text-[#F0B94B]">સમાજ</span>
               {state.isSample && (
                 <span className="hidden md:inline text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#9E2A2B]/30 border border-[#9E2A2B]/60 text-[#F8BDBD]">
                   Sample
@@ -102,7 +101,7 @@ export function TopBar({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search name or Gam..."
+              placeholder="Search name or village..."
               className="w-44 sm:w-56 rounded-lg bg-[#110A16] border border-[#D4942A]/30 pl-8 pr-3 py-1.5 text-xs text-[#FAF3E6] placeholder:text-[#E6C687]/45 focus:outline-none focus:border-[#F0B94B]"
             />
           </div>
@@ -146,7 +145,7 @@ export function TopBar({
             type="button"
             onClick={onOpenAtlas}
             className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#E6C687] flex items-center gap-1.5 transition cursor-pointer"
-            title="Parivar Atlas: Birthdays, Gams, Diaspora & Timeline"
+            title="Family Atlas: Birthdays, Places & Timeline"
           >
             <Compass className="w-3.5 h-3.5 text-[#F0B94B]" />
             <span className="hidden md:inline">Atlas</span>

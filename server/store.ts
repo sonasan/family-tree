@@ -82,7 +82,7 @@ function ensureSubTreesMigrated(fam: FamilyTreeRecord): FamilyTreeRecord {
     fam.subTrees = [
       {
         id: "main",
-        name: fam.name || "Main Parivar",
+        name: fam.name || "Main Family",
         ancestralGam: fam.ancestralGam || "Gujarat",
         accentColor: "#D4942A",
         createdAt: fam.createdAt || new Date().toISOString()
@@ -342,7 +342,7 @@ export class FamilyStore {
       authorName: founderUser.displayName,
       authorRole: "master",
       timestamp: now,
-      summary: `Founded ${input.name.trim()} chronicle`,
+      summary: `Created ${input.name.trim()}`,
       diff: { added: [founderMember.fullName], modified: [], removed: [] },
       snapshot: structuredClone([founderMember]),
       subTreesSnapshot: structuredClone([mainSubTree])
@@ -351,11 +351,11 @@ export class FamilyStore {
     const record: FamilyTreeRecord = {
       code,
       name: input.name.trim(),
-      subNote: "Samaj · સમાજ",
+      subNote: "",
       ancestralGam: input.ancestralGam?.trim() || "Gujarat",
       description:
         input.description?.trim() ||
-        "Living Gujarati heritage family grove with collaborative approvals and version history.",
+        "A family tree we build together.",
       isSample: false,
       requireApprovalForEditors: false,
       createdAt: now,

@@ -148,16 +148,15 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                 <h1 className="font-heritage text-3xl sm:text-4xl font-bold tracking-wider text-[#FAF3E6]">
                   FAMILY TREE
                 </h1>
-                <span className="font-gujarati text-xl text-[#F0B94B]">સમાજ</span>
               </div>
               <p className="text-xs uppercase tracking-[0.28em] text-[#E6C687]/80">
-                Samaj · Living Gujarati Heritage Chronicle
+                Your family's story, together
               </p>
             </div>
           </div>
           <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#E6C687]/85 font-serif-editorial italic text-lg">
-            Interactive 3D Banyan Treehouse Village &amp; multiplayer family lineage with Family Admin approvals,
-            personal profiles, birthplaces (Gam), and full version control.
+            Build your family tree together in 2D or 3D, with Family Admin approvals,
+            personal profiles, birthplaces, and a full history of changes.
           </p>
           <div className="max-w-md mx-auto mt-3">
             <ToranDivider />
@@ -272,7 +271,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                     disabled={loading}
                     className="w-full mt-2 rounded-xl bg-gradient-to-r from-[#C4811E] via-[#D4942A] to-[#B8731A] hover:from-[#D4942A] hover:to-[#E2A53B] text-[#1A1020] font-semibold py-3 px-5 flex items-center justify-center gap-2 shadow-lg transition disabled:opacity-50 cursor-pointer"
                   >
-                    {loading ? "Entering Haveli..." : SUBMIT_LABEL[mode]}
+                    {loading ? "Logging in..." : SUBMIT_LABEL[mode]}
                     <ArrowRight className="w-4 h-4" />
                   </button>
 
@@ -311,7 +310,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                         required
                         value={familyName}
                         onChange={(e) => setFamilyName(e.target.value)}
-                        placeholder="e.g. Patel Parivar"
+                        placeholder="e.g. Patel Family"
                         className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3 py-2 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]"
                       />
                     </div>
@@ -333,7 +332,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
                       <label className="block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-1">
-                        Ancestral Gam (Village / City)
+                        Ancestral Village / City
                       </label>
                       <input
                         type="text"
@@ -400,7 +399,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
 
                   <div>
                     <label className="block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-1">
-                      Family Chronicle Note
+                      About the Family
                     </label>
                     <input
                       type="text"
@@ -416,7 +415,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                     disabled={loading}
                     className="w-full mt-2 rounded-xl bg-gradient-to-r from-[#C4811E] via-[#D4942A] to-[#B8731A] hover:from-[#D4942A] hover:to-[#E2A53B] text-[#1A1020] font-semibold py-3 px-5 flex items-center justify-center gap-2 shadow-lg transition disabled:opacity-50 cursor-pointer"
                   >
-                    {loading ? "Founding Chronicle..." : "Create Family Tree & Become Its Family Admin"}
+                    {loading ? "Creating..." : "Create Family Tree & Become Its Family Admin"}
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </form>
@@ -430,17 +429,17 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
               <div className="flex items-center justify-between mb-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#9E2A2B]">
                   <Sparkles className="w-3.5 h-3.5" />
-                  Sample Heritage Tree
+                  Sample Family Tree
                 </span>
                 <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#3B2314]/10 text-[#3B2314] border border-[#D4942A]/50">
                   SAMAJ-1947
                 </span>
               </div>
               <h2 className="font-heritage text-lg font-bold text-[#3B2314]">
-                Desai–Patel Parivar
+                Desai–Patel Family
               </h2>
               <p className="text-xs text-[#5B3B24] mt-1 leading-relaxed">
-                Pre-loaded 4-generation Charotar Gujarati lineage (Anand, Ahmedabad, Surat, Vadodara,
+                Pre-loaded 4-generation Gujarati family (Anand, Ahmedabad, Surat, Vadodara,
                 Mumbai, London &amp; Edison) with version history and a pending approval item. Click a role to fill in its login:
               </p>
 
@@ -452,10 +451,10 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                 >
                   <div>
                     <div className="font-heritage text-xs font-bold text-white flex items-center gap-1.5">
-                      ✨ Explore 500-Member Super-Grove
+                      ✨ Explore 500-Member Family
                     </div>
                     <div className="text-[11px] text-amber-100/90">
-                      Code: <span className="font-mono font-semibold">SAMAJ-500</span> · 10 Connected Banyan Trees · 6 Gens
+                      Code: <span className="font-mono font-semibold">SAMAJ-500</span> · 10 connected trees · 6 generations
                     </div>
                   </div>
                   <Sparkles className="w-4 h-4 text-amber-200 shrink-0" />
@@ -526,7 +525,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
       </div>
 
       <footer className="text-center text-[11px] text-[#E6C687]/45 mt-8">
-        Family Tree · Samaj (સમાજ) — Crafted for living family heritage
+        Family Tree
       </footer>
     </div>
   );

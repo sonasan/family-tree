@@ -134,7 +134,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
             </div>
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                Birthplace (Gam)
+                Birthplace
               </label>
               <input
                 type="text"
@@ -241,7 +241,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
               rows={2}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              placeholder="Heritage notes, memories, or hobbies..."
+              placeholder="Family stories, memories, or hobbies..."
               className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
             />
           </div>

@@ -47,7 +47,7 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-amber-300">
               <Sparkles className="h-3.5 w-3.5" />
-              Parivar Atlas · પરિવાર નકશો
+              Family Atlas
             </div>
             <h2 className="font-display mt-0.5 text-xl font-bold text-white">{familyName}</h2>
           </div>
@@ -55,7 +55,7 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-amber-200 transition hover:bg-white/10 hover:text-white"
-            aria-label="Close Parivar Atlas"
+            aria-label="Close Family Atlas"
           >
             <X className="h-5 w-5" />
           </button>
@@ -84,7 +84,7 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
           <div className="rounded-xl border border-amber-200/70 bg-white/90 px-3 py-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8C7560]">
               <Flame className="h-3.5 w-3.5 text-amber-600" />
-              Living / Smriti
+              Living / Passed Away
             </div>
             <div className="font-display mt-0.5 text-2xl font-bold text-[#2C1810]">
               {insights.livingCount}
@@ -96,7 +96,7 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
         {/* Tabs */}
         <div className="flex gap-1 border-b border-amber-200/70 bg-[#FDF9F0] px-6 pt-2.5">
           {[
-            { id: "overview" as const, label: "Gams & Diaspora" },
+            { id: "overview" as const, label: "Places" },
             {
               id: "celebrations" as const,
               label: `Celebrations (${insights.upcomingCelebrations.length})`
@@ -125,14 +125,14 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
         <div className="flex-1 overflow-y-auto p-6">
           {tab === "overview" && (
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              {/* Top Ancestral Gams */}
+              {/* Top ancestral villages */}
               <div className="rounded-xl border border-amber-200/80 bg-white p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="flex items-center gap-1.5 text-sm font-bold text-[#2C1810]">
                     <MapPin className="h-4 w-4 text-[#B84A27]" />
-                    Ancestral Gams (Roots)
+                    Ancestral Villages
                   </h3>
-                  <span className="text-[11px] text-[#8C7560]">Click to filter grove</span>
+                  <span className="text-[11px] text-[#8C7560]">Click to filter the tree</span>
                 </div>
                 {insights.topGams.length === 0 ? (
                   <p className="text-xs text-[#8C7560]">No ancestral villages recorded yet.</p>
@@ -177,7 +177,7 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
                     <MapPin className="h-4 w-4 text-[#1F6E6C]" />
                     Global Diaspora Cities
                   </h3>
-                  <span className="text-[11px] text-[#8C7560]">Click to filter grove</span>
+                  <span className="text-[11px] text-[#8C7560]">Click to filter the tree</span>
                 </div>
                 {insights.topCities.length === 0 ? (
                   <p className="text-xs text-[#8C7560]">No current cities recorded yet.</p>

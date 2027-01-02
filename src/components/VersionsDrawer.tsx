@@ -24,7 +24,7 @@ export function VersionsDrawer({
           <div className="flex items-center gap-2">
             <History className="w-5 h-5 text-[#F0B94B]" />
             <h2 className="font-heritage text-base font-bold text-[#FAF3E6]">
-              Chronicle Version Control
+              Version History
             </h2>
           </div>
           <p className="text-xs text-[#E6C687]/70 mt-0.5">

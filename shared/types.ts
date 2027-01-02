@@ -80,7 +80,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     id: "member",
     title: "Member",
     description:
-      "Explore the 3D Banyan Grove, claim and customize your personal profile & character, and submit suggestions for approval.",
+      "Explore the family tree, claim and customize your personal profile & character, and submit suggestions for approval.",
     badgeColor: "#9E2A2B"
   }
 };

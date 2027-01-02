@@ -1543,10 +1543,10 @@ export function TreeView3D({
           type="button"
           onClick={handleResetView}
           className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-[#F5CE75] hover:bg-white/10 transition cursor-pointer"
-          title="Frame entire Banyan Grove"
+          title="Show all trees"
         >
           <Compass className="w-3.5 h-3.5" />
-          Whole Grove
+          All Trees
         </button>
 
         <button

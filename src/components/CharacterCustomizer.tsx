@@ -36,7 +36,7 @@ const ACCESSORY_OPTIONS: { id: NonNullable<CharacterAppearance["accessory"]>; la
   { id: "chai", label: "Chai Cup", emoji: "☕" },
   { id: "garland", label: "Marigold", emoji: "🌼" },
   { id: "book", label: "Book", emoji: "📖" },
-  { id: "diya", label: "Diya", emoji: "🪔" }
+  { id: "diya", label: "Oil Lamp", emoji: "🪔" }
 ];
 
 const FACIAL_HAIR_OPTIONS: { id: NonNullable<CharacterAppearance["facialHair"]>; label: string }[] = [
@@ -121,7 +121,7 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({ value,
               {value.accessory && value.accessory !== "none" ? ` · ${value.accessory}` : ""}
             </p>
             <p className="mt-0.5 text-[11px] text-[#8C7560]">
-              Updates live on their 3D Haveli porch when saved
+              Updates live on their 3D porch when saved
             </p>
           </div>
         </div>
@@ -131,7 +131,7 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({ value,
             type="button"
             onClick={onReset}
             className="inline-flex items-center gap-1 rounded-lg border border-amber-300/70 bg-white/80 px-2.5 py-1.5 text-[11px] font-medium text-[#6B5744] hover:bg-white"
-            title="Reset to default heritage look"
+            title="Reset to default look"
           >
             <RotateCcw className="h-3 w-3" />
             Reset
