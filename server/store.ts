@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { hasAncestryCycle, withDerivedGenerations } from "../shared/familyChart.js";
 import { applyProposalAction, computeMemberDiff } from "../shared/genealogy.js";
 import type {
   ApprovalProposal,
@@ -64,6 +65,16 @@ export class FamilyStore {
     this.filePath =
       filePath ?? path.resolve(process.cwd(), "server", "data", "store.json");
     this.data = this.loadOrSeed();
+    // Outside loadOrSeed on purpose: an error there replaces the store with demo data.
+    for (const fam of Object.values(this.data.families)) {
+      fam.members = withDerivedGenerations(fam.members);
+    }
+  }
+
+  private assertNoCycle(prev: FamilyTreeRecord["members"], next: FamilyTreeRecord["members"]): void {
+    if (hasAncestryCycle(next) && !hasAncestryCycle(prev)) {
+      throw new StoreError("That link would make someone their own ancestor.", 400);
+    }
   }
 
   private loadOrSeed(): PersistedData {
@@ -393,6 +404,7 @@ export class FamilyStore {
         createdMemberId,
         createdSubTreeId
       } = applyProposalAction(prev, action, user.displayName, family.subTrees);
+      this.assertNoCycle(prev, next);
       family.members = next;
       family.subTrees = nextSubTrees;
       const version = this.appendVersion(
@@ -446,6 +458,7 @@ export class FamilyStore {
       proposal.submittedByName,
       family.subTrees
     );
+    this.assertNoCycle(prev, next);
     family.members = next;
     family.subTrees = nextSubTrees;
 
@@ -505,7 +518,7 @@ export class FamilyStore {
       throw new StoreError("Version snapshot not found.", 404);
     }
     const prev = family.members;
-    const restoredMembers = structuredClone(target.snapshot);
+    const restoredMembers = withDerivedGenerations(structuredClone(target.snapshot));
     const restoredSubTrees = target.subTreesSnapshot
       ? structuredClone(target.subTreesSnapshot)
       : structuredClone(family.subTrees);

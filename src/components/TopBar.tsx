@@ -158,10 +158,10 @@ export function TopBar({
             type="button"
             onClick={onOpenAddMember}
             className="rounded-lg bg-[#D4942A]/20 hover:bg-[#D4942A]/30 border border-[#D4942A]/55 px-2.5 py-1.5 text-xs font-semibold text-[#F5CE75] flex items-center gap-1 transition cursor-pointer"
-            title="Add or propose a new family member treehouse"
+            title="Add or propose a new family member"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Add House</span>
+            <span className="hidden sm:inline">Add Person</span>
           </button>
 
           <button

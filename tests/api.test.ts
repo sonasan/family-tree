@@ -273,6 +273,22 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(restored.body.state.subTrees).toHaveLength(1);
   });
 
+  it("rejects a link that would make someone their own ancestor", async () => {
+    const { app } = appBundle;
+    const login = await request(app).post("/api/families/join").send({
+      code: DEMO_FAMILY_CODE,
+      displayName: "Harishbhai Patel",
+      requestedRole: "master",
+      pin: DEMO_MASTER_PIN
+    });
+    const res = await request(app)
+      .post(`/api/families/${DEMO_FAMILY_CODE}/relations`)
+      .set("Authorization", `Bearer ${login.body.session.token}`)
+      .send({ sourceMemberId: "m_devang", targetMemberId: "m_govind", relationType: "parent" });
+    expect(res.status).toBe(400);
+    expect(appBundle.store.getFamilyRecord(DEMO_FAMILY_CODE).versions).toHaveLength(2);
+  });
+
   it("allows creating a brand-new custom Family Tree with its own Family Code", async () => {
     const { app } = appBundle;
 

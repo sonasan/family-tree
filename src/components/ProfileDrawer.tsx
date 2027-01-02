@@ -7,6 +7,7 @@ import {
   Link2,
   MapPin,
   Trash2,
+  Unlink,
   UserCheck,
   Trees,
   UserPlus,
@@ -39,6 +40,8 @@ interface ProfileDrawerProps {
   member: MemberNode;
   state: PublicFamilyState;
   currentUser: FamilyUser;
+  /** Opens the link form with this relationship chosen */
+  linkRequest: { relation: RelationType } | null;
   onClose: () => void;
   onSelectMember: (memberId: string) => void;
   onBranchSubTree: (memberId: string) => void;
@@ -46,6 +49,11 @@ interface ProfileDrawerProps {
   onUpdateMember: (memberId: string, patch: Partial<MemberNode>) => Promise<void>;
   onDeleteMember: (memberId: string) => Promise<void>;
   onLinkExisting: (
+    sourceMemberId: string,
+    targetMemberId: string,
+    relationType: RelationType
+  ) => Promise<void>;
+  onUnlink: (
     sourceMemberId: string,
     targetMemberId: string,
     relationType: RelationType
@@ -61,6 +69,7 @@ export function ProfileDrawer({
   member,
   state,
   currentUser,
+  linkRequest,
   onClose,
   onSelectMember,
   onBranchSubTree,
@@ -68,6 +77,7 @@ export function ProfileDrawer({
   onUpdateMember,
   onDeleteMember,
   onLinkExisting,
+  onUnlink,
   onCreateLinkedMember
 }: ProfileDrawerProps) {
   const [tab, setTab] = useState<"details" | "avatar" | "edit" | "link">("details");
@@ -120,10 +130,32 @@ export function ProfileDrawer({
     setAvatarDraft(resolveCharacterAppearance(member));
   }, [member]);
 
+  useEffect(() => {
+    if (!linkRequest) return;
+    setTab("link");
+    setLinkMode("create");
+    setRelationType(linkRequest.relation);
+  }, [linkRequest]);
+
   const parents = getParentsOf(state.members, member.id);
   const spouses = getSpousesOf(state.members, member.id);
   const children = getChildrenOf(state.members, member.id);
   const siblings = getSiblingsOf(state.members, member.id);
+
+  const hasLinks = parents.length + spouses.length + children.length > 0;
+
+  const handleUnlink = async (rel: MemberNode, relation: RelationType) => {
+    const question = canLinkDirectly
+      ? `Remove the link between ${member.fullName} and ${rel.fullName}? Both people stay in the tree.`
+      : `Ask the Kula Pramukh to remove the link between ${member.fullName} and ${rel.fullName}?`;
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    try {
+      await onUnlink(rel.id, member.id, relation);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const isOwnProfile = currentUser.claimedMemberId === member.id;
   const claimedByOther =
@@ -420,16 +452,19 @@ export function ProfileDrawer({
                 items={spouses}
                 icon={<Heart className="w-3.5 h-3.5 text-[#C53B3C]" />}
                 onSelect={onSelectMember}
+                onUnlink={(rel) => handleUnlink(rel, "spouse")}
               />
               <RelationSection
                 title="Parents · માતા-પિતા"
                 items={parents}
                 onSelect={onSelectMember}
+                onUnlink={(rel) => handleUnlink(rel, "parent")}
               />
               <RelationSection
                 title="Children · સંતાન"
                 items={children}
                 onSelect={onSelectMember}
+                onUnlink={(rel) => handleUnlink(rel, "child")}
               />
               <RelationSection
                 title="Siblings · ભાઈ-બહેન"
@@ -559,6 +594,8 @@ export function ProfileDrawer({
                   type="number"
                   min={1}
                   max={12}
+                  disabled={hasLinks}
+                  title={hasLinks ? "Worked out from this person's relatives" : undefined}
                   value={generation}
                   onChange={(e) => setGeneration(Number(e.target.value))}
                   className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
@@ -655,7 +692,10 @@ export function ProfileDrawer({
                 <option value="child">Child of {member.fullName}</option>
                 <option value="spouse">Spouse of {member.fullName}</option>
                 <option value="parent">Parent of {member.fullName}</option>
-                <option value="sibling">Sibling of {member.fullName}</option>
+                <option value="sibling" disabled={parents.length === 0}>
+                  Sibling of {member.fullName}
+                  {parents.length === 0 ? " (add a parent first)" : ""}
+                </option>
               </select>
             </div>
 
@@ -738,12 +778,14 @@ function RelationSection({
   title,
   items,
   icon,
-  onSelect
+  onSelect,
+  onUnlink
 }: {
   title: string;
   items: MemberNode[];
   icon?: React.ReactNode;
   onSelect: (id: string) => void;
+  onUnlink?: (rel: MemberNode) => void;
 }) {
   if (items.length === 0) return null;
   return (
@@ -754,25 +796,37 @@ function RelationSection({
       </div>
       <div className="space-y-1.5">
         {items.map((rel) => (
-          <button
-            key={rel.id}
-            type="button"
-            onClick={() => onSelect(rel.id)}
-            className="w-full text-left rounded-xl bg-[#251830] hover:bg-[#31203F] border border-[#D4942A]/25 px-3 py-2 flex items-center gap-2.5 transition cursor-pointer"
-          >
-            <span
-              className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-[11px] font-heritage font-bold text-[#FAF3E6] border border-[#D4942A]"
-              style={{ backgroundColor: rel.avatarColor }}
+          <div key={rel.id} className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onSelect(rel.id)}
+              className="flex-1 min-w-0 text-left rounded-xl bg-[#251830] hover:bg-[#31203F] border border-[#D4942A]/25 px-3 py-2 flex items-center gap-2.5 transition cursor-pointer"
             >
-              {getInitials(rel.fullName)}
-            </span>
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-[#FAF3E6] truncate">{rel.fullName}</div>
-              <div className="text-[10px] text-[#E6C687]/65 truncate">
-                {rel.birthPlace || `Generation ${rel.generation}`}
+              <span
+                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-[11px] font-heritage font-bold text-[#FAF3E6] border border-[#D4942A]"
+                style={{ backgroundColor: rel.avatarColor }}
+              >
+                {getInitials(rel.fullName)}
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#FAF3E6] truncate">{rel.fullName}</div>
+                <div className="text-[10px] text-[#E6C687]/65 truncate">
+                  {rel.birthPlace || `Generation ${rel.generation}`}
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+            {onUnlink && (
+              <button
+                type="button"
+                aria-label={`Remove link to ${rel.fullName}`}
+                title="Remove this link"
+                onClick={() => onUnlink(rel)}
+                className="p-2 rounded-lg text-[#E6C687]/60 hover:text-white hover:bg-[#9E2A2B]/50 cursor-pointer"
+              >
+                <Unlink className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         ))}
       </div>
     </div>
