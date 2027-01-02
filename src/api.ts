@@ -81,6 +81,10 @@ export const api = {
     return request<LoggedIn>("/api/families/master-password", { method: "POST", body: payload });
   },
 
+  resetPassword(payload: { code: string; resetCode: string; password: string }) {
+    return request<LoggedIn>("/api/families/reset-password", { method: "POST", body: payload });
+  },
+
   getSession() {
     return request<LoggedIn | { session: null }>("/api/session");
   },
@@ -91,6 +95,13 @@ export const api = {
 
   changePassword(payload: { currentPassword: string; newPassword: string }) {
     return request<LoggedIn>("/api/session/password", { method: "POST", body: payload });
+  },
+
+  createResetCode(code: string, userId: string) {
+    return request<{ displayName: string; resetCode: string }>(
+      `/api/families/${encodeURIComponent(code)}/users/${encodeURIComponent(userId)}/reset-link`,
+      { method: "POST" }
+    );
   },
 
   updateSettings(

@@ -2,13 +2,17 @@ import React, { useState } from "react";
 import { ArrowRight, KeyRound, PlusCircle, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
 import { MIN_PASSWORD_LENGTH, type PublicFamilyState, type SessionInfo } from "../../shared/types.js";
 import { api } from "../api.js";
+import type { ResetLink } from "../../shared/resetLink.js";
 import { MandalaCrest, ToranDivider } from "./HeritageOrnaments.js";
 
 interface EntryPortalProps {
+  /** Set when someone opened a password link from their Family Master. */
+  resetLink: ResetLink | null;
+  onCancelReset: () => void;
   onAuthenticated: (session: SessionInfo, state: PublicFamilyState) => void;
 }
 
-type Mode = "login" | "signup" | "create" | "pin";
+type Mode = "login" | "signup" | "create" | "pin" | "reset";
 
 const TABS = [
   { mode: "login", label: "Log In", icon: KeyRound },
@@ -19,7 +23,8 @@ const TABS = [
 const SUBMIT_LABEL: Record<Exclude<Mode, "create">, string> = {
   login: "Log In",
   signup: "Create My Account",
-  pin: "Set Password & Log In"
+  pin: "Set Password & Log In",
+  reset: "Set Password & Log In"
 };
 
 const DEMO_PASSWORD = "samaj-demo";
@@ -28,14 +33,14 @@ const labelClass = "block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-
 const inputClass =
   "w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3.5 py-2.5 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]";
 
-export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
-  const [mode, setMode] = useState<Mode>("login");
+export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: EntryPortalProps) {
+  const [mode, setMode] = useState<Mode>(resetLink ? "reset" : "login");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Shared by every way of entering a family
-  const [code, setCode] = useState("");
-  const [displayName, setDisplayName] = useState("");
+  const [code, setCode] = useState(resetLink?.familyCode ?? "");
+  const [displayName, setDisplayName] = useState(resetLink?.displayName ?? "");
   const [masterPin, setMasterPin] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -78,6 +83,9 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
   const handleAccount = (e: React.FormEvent) => {
     e.preventDefault();
     void enter(() => {
+      if (resetLink && mode === "reset") {
+        return api.resetPassword({ code, resetCode: resetLink.resetCode, password });
+      }
       if (mode === "signup") return api.signUp({ code, displayName, password });
       if (mode === "pin") return api.setMasterPassword({ code, displayName, masterPin, password });
       return api.logIn({ code, displayName, password });
@@ -159,9 +167,11 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
         {/* Main Card */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Auth Card */}
-          <div className="lg:col-span-7 rounded-2xl bg-[#1F1426]/92 border border-[#D4942A]/40 shadow-2xl backdrop-blur-md overflow-hidden">
+          <div className={`${mode === "reset" ? "lg:col-span-6 lg:col-start-4" : "lg:col-span-7"} rounded-2xl bg-[#1F1426]/92 border border-[#D4942A]/40 shadow-2xl backdrop-blur-md overflow-hidden`}>
             {/* Mode Switcher */}
-            <div className="grid grid-cols-3 border-b border-[#D4942A]/25 bg-[#160E1C]/80">
+            <div
+              className={`${mode === "reset" ? "hidden" : "grid"} grid-cols-3 border-b border-[#D4942A]/25 bg-[#160E1C]/80`}
+            >
               {TABS.map(({ mode: tab, label, icon: Icon }) => (
                 <button
                   key={tab}
@@ -189,37 +199,44 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
 
               {mode !== "create" ? (
                 <form onSubmit={handleAccount} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label htmlFor="family-code" className={labelClass}>
-                        Family Code
-                      </label>
-                      <input
-                        id="family-code"
-                        type="text"
-                        required
-                        value={code}
-                        onChange={(e) => setCode(e.target.value.toUpperCase())}
-                        placeholder="e.g. PATEL-2026"
-                        className={`${inputClass} font-mono tracking-wider`}
-                      />
+                  {mode === "reset" ? (
+                    <p className="text-sm text-[#FAF3E6]">
+                      Choose a new password for <strong>{displayName || "your account"}</strong> in{" "}
+                      <span className="font-mono">{code}</span>.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="family-code" className={labelClass}>
+                          Family Code
+                        </label>
+                        <input
+                          id="family-code"
+                          type="text"
+                          required
+                          value={code}
+                          onChange={(e) => setCode(e.target.value.toUpperCase())}
+                          placeholder="e.g. PATEL-2026"
+                          className={`${inputClass} font-mono tracking-wider`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="full-name" className={labelClass}>
+                          Your Full Name
+                        </label>
+                        <input
+                          id="full-name"
+                          type="text"
+                          required
+                          autoComplete="username"
+                          value={displayName}
+                          onChange={(e) => setDisplayName(e.target.value)}
+                          placeholder="e.g. Kush Patel"
+                          className={inputClass}
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label htmlFor="full-name" className={labelClass}>
-                        Your Full Name
-                      </label>
-                      <input
-                        id="full-name"
-                        type="text"
-                        required
-                        autoComplete="username"
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="e.g. Kush Patel"
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
+                  )}
 
                   {mode === "pin" && (
                     <div>
@@ -259,8 +276,19 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
                     <ArrowRight className="w-4 h-4" />
                   </button>
 
+                  {mode === "reset" && (
+                    <button
+                      type="button"
+                      onClick={onCancelReset}
+                      className="text-xs text-[#E6C687]/75 underline hover:text-[#FAF3E6] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  )}
+
                   {mode === "login" && (
                     <div className="text-xs text-[#E6C687]/75 space-y-1.5">
+                      <p>Forgot your password? Ask your Kula Pramukh for a password link.</p>
                       <button
                         type="button"
                         onClick={() => switchMode("pin")}
@@ -397,7 +425,7 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
           </div>
 
           {/* Right: Sample Heritage Tree Quick-Login & Cultural Guide */}
-          <div className="lg:col-span-5 space-y-4">
+          <div className={mode === "reset" ? "hidden" : "lg:col-span-5 space-y-4"}>
             <div className="parchment-card rounded-2xl p-5">
               <div className="flex items-center justify-between mb-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#9E2A2B]">

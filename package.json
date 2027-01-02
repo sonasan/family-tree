@@ -10,6 +10,7 @@
     "dev:web": "vite",
     "build": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "NODE_ENV=production node dist-server/server/index.js",
+    "reset-link": "tsx server/resetLink.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.server.json --noEmit"
   },

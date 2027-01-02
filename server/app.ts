@@ -89,6 +89,17 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
+  app.post("/api/families/reset-password", (req, res, next) => {
+    try {
+      const changed = store.resetPassword(req.body ?? {});
+      sse.closeUser(changed.family.code, changed.user.id);
+      broadcastState(changed.family.code, "tree_updated");
+      sendSession(req, res, changed);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Who is logged in on this browser. Not being logged in is a normal answer, not an error.
   app.get("/api/session", (req, res, next) => {
     try {
@@ -469,6 +480,19 @@ export function createApp(options?: { storePath?: string }) {
         updatedUser: updated,
         state: store.toPublicState(family, sse.getPresence(family.code))
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/families/:code/users/:userId/reset-link", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      if (user.role !== "master") {
+        throw new StoreError("Only Kula Pramukh (Family Master) can make password links.", 403);
+      }
+      const { user: target, resetCode } = store.createResetCode(family, req.params.userId);
+      res.status(201).json({ displayName: target.displayName, resetCode });
     } catch (err) {
       next(err);
     }

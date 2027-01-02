@@ -9,6 +9,8 @@ interface SettingsModalProps {
   onClose: () => void;
   onToggleEditorApproval: (requireApproval: boolean) => Promise<void>;
   onChangeUserRole: (userId: string, role: Role) => Promise<void>;
+  /** Gives back the link, or null if it could not be made. */
+  onCreateResetLink: (userId: string) => Promise<string | null>;
   /** Gives back whether the password was changed. */
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
 }
@@ -22,19 +24,21 @@ export function SettingsModal({
   onClose,
   onToggleEditorApproval,
   onChangeUserRole,
+  onCreateResetLink,
   onChangePassword
 }: SettingsModalProps) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const [resetLink, setResetLink] = useState<{ userId: string; url: string } | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const isMaster = currentUser.role === "master";
 
-  const copyInvite = async () => {
+  const copy = async (what: "code" | "link", text: string) => {
     try {
-      await navigator.clipboard.writeText(state.code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1800);
     } catch {
       // ignore
     }
@@ -85,11 +89,11 @@ export function SettingsModal({
             </div>
             <button
               type="button"
-              onClick={copyInvite}
+              onClick={() => copy("code", state.code)}
               className="rounded-xl bg-[#D4942A]/20 hover:bg-[#D4942A]/30 border border-[#D4942A]/50 px-3.5 py-2 text-xs font-semibold text-[#F5CE75] flex items-center gap-1.5 cursor-pointer"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? "Copied" : "Copy Code"}
+              {copied === "code" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied === "code" ? "Copied" : "Copy Code"}
             </button>
           </div>
 
@@ -181,7 +185,8 @@ export function SettingsModal({
             {isMaster && (
               <p className="text-xs text-[#E6C687]/75 mb-2.5 leading-relaxed">
                 Everyone who signs up starts as a Sadasya (Member). You can give them more access here,
-                including making them another Kula Pramukh.
+                including making them another Kula Pramukh. If someone forgets their password, send them
+                a password link.
               </p>
             )}
             <div className="space-y-2">
@@ -206,7 +211,26 @@ export function SettingsModal({
                       </div>
                     </div>
                     {isMaster && (
-                      <div className="shrink-0">
+                      <div className="shrink-0 flex flex-col items-end gap-2">
+                        {u.id !== currentUser.id && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                const url = await onCreateResetLink(u.id);
+                                setResetLink(url ? { userId: u.id, url } : null);
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/35 px-2.5 py-1.5 text-xs text-[#F5CE75] flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            Password Link
+                          </button>
+                        )}
                         <select
                           aria-label={`Role for ${u.displayName}`}
                           value={u.role}
@@ -230,6 +254,30 @@ export function SettingsModal({
                       </div>
                     )}
                   </div>
+                  {resetLink?.userId === u.id && (
+                    <div className="mt-2.5 border-t border-[#D4942A]/20 pt-2.5">
+                      <p className="text-xs text-[#E6C687]/85">
+                        Send this only to {u.displayName}. Whoever opens it can use their account. It works
+                        once, for 3 days.
+                      </p>
+                      <div className="mt-2 flex items-center gap-2">
+                        <input
+                          readOnly
+                          aria-label={`Password link for ${u.displayName}`}
+                          value={resetLink.url}
+                          onFocus={(e) => e.target.select()}
+                          className={`${passwordInputClass} font-mono text-xs`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => copy("link", resetLink.url)}
+                          className="shrink-0 rounded-lg bg-[#D4942A]/20 hover:bg-[#D4942A]/30 border border-[#D4942A]/50 px-3 py-2 text-xs font-semibold text-[#F5CE75] cursor-pointer"
+                        >
+                          {copied === "link" ? "Copied" : "Copy Link"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

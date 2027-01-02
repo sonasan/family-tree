@@ -5,6 +5,7 @@ import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../server/app.js";
 import { DEMO_FAMILY_CODE } from "../server/seed.js";
+import { buildResetLink, readResetLink } from "../shared/resetLink.js";
 import { cookieOf, logIn, signUp } from "./helpers.js";
 
 const CODE = "PATEL-2026";
@@ -27,6 +28,10 @@ describe("accounts and logging in", () => {
       .patch(`/api/families/${CODE}/users/${userId}/role`)
       .set("Cookie", cookie)
       .send({ role });
+  const makeLink = (cookie: string, userId: string) =>
+    request(app()).post(`/api/families/${CODE}/users/${userId}/reset-link`).set("Cookie", cookie);
+  const useLink = (resetCode: string, password: string) =>
+    request(app()).post("/api/families/reset-password").send({ code: CODE, resetCode, password });
   /** Moves the clock without stopping the timers that requests need. */
   const later = (ms: number) => {
     const target = Date.now() + ms;
@@ -182,6 +187,40 @@ describe("accounts and logging in", () => {
     });
   });
 
+  describe("password links", () => {
+    it("are made only by masters, work once and end the old logins", async () => {
+      const asha = await signUp(app(), CODE, "Asha Patel");
+      const ashaId = asha.body.session.user.id;
+      expect((await makeLink(cookieOf(asha), founderId)).status).toBe(403);
+
+      const { resetCode } = (await makeLink(master, ashaId)).body;
+      expect((await logIn(app(), CODE, "Asha Patel", PASSWORD)).status).toBe(200);
+      expect((await useLink(resetCode, "short")).status).toBe(400);
+      const used = await useLink(resetCode, "ashas-new-password");
+      expect(used.status).toBe(200);
+      expect(used.body.session.user.id).toBe(ashaId);
+      expect(await whoAmI(cookieOf(asha))).toBeNull();
+      expect((await logIn(app(), CODE, "Asha Patel", "ashas-new-password")).status).toBe(200);
+      expect((await useLink(resetCode, "someone-elses-try")).status).toBe(403);
+    });
+
+    it("expire after 3 days, and a made-up code never works", async () => {
+      const { resetCode } = (await makeLink(master, founderId)).body;
+      expect((await useLink("", PASSWORD)).status).toBe(403);
+      expect((await useLink("made-up", PASSWORD)).status).toBe(403);
+      later(4 * DAY_MS);
+      expect((await useLink(resetCode, "my-new-password")).status).toBe(403);
+    });
+
+    it("carry the name and code through the address", () => {
+      const link = { familyCode: CODE, displayName: "કુશ Patel & Co", resetCode: "abc123" };
+      const url = new URL(buildResetLink(link, "https://tree.example"));
+      expect(url.search).toBe("");
+      expect(readResetLink(url.hash)).toEqual(link);
+      expect(readResetLink("")).toBeNull();
+    });
+  });
+
   describe("families saved before accounts had passwords", () => {
     const pinLogin = (displayName: string, masterPin: string, password = PASSWORD) =>
       request(app())
@@ -222,11 +261,19 @@ describe("accounts and logging in", () => {
       expect(bundle.store.getFamilyRecord(CODE).masterPin).toBeUndefined();
     });
 
-    it("gives the PIN no power over normal members", async () => {
+    it("gives the PIN no power over normal members, who need a link from a master", async () => {
       expect((await pinLogin("Asha Patel", "4321")).status).toBe(403);
       expect((await pinLogin("Nobody", "4321")).status).toBe(403);
       expect((await signUp(app(), CODE, "Asha Patel")).status).toBe(409);
       expect((await logIn(app(), CODE, "Asha Patel", "")).body.error).toMatch(/password link/);
+
+      const entered = await pinLogin(FOUNDER, "4321");
+      const asha = entered.body.state.users.find((u: any) => u.displayName === "Asha Patel");
+      expect(asha.hasPassword).toBe(false);
+      expect((await setRole(cookieOf(entered), asha.id, "master")).status).toBe(400);
+      const { resetCode } = (await makeLink(cookieOf(entered), asha.id)).body;
+      expect((await useLink(resetCode, PASSWORD)).status).toBe(200);
+      expect((await setRole(cookieOf(entered), asha.id, "master")).status).toBe(200);
     });
 
     it("ends old sessions, removes editor PINs and sets up the demo logins", async () => {

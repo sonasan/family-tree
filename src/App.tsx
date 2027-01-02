@@ -9,6 +9,7 @@ import type {
   Role,
   SessionInfo
 } from "../shared/types.js";
+import { buildResetLink, readResetLink, type ResetLink } from "../shared/resetLink.js";
 import { api, ApiError } from "./api.js";
 import { AddMemberModal } from "./components/AddMemberModal.js";
 import { ApprovalsDrawer } from "./components/ApprovalsDrawer.js";
@@ -42,6 +43,9 @@ function tellOtherTabs() {
 export function App() {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [startup, setStartup] = useState<"loading" | "ready" | "offline">("loading");
+  const [resetLink, setResetLink] = useState<ResetLink | null>(() =>
+    readResetLink(window.location.hash)
+  );
   const [state, setState] = useState<PublicFamilyState | null>(null);
   const [view, setView] = useState<"2d" | "3d">("2d");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
@@ -96,8 +100,13 @@ export function App() {
     const onStorage = (e: StorageEvent) => {
       if (e.key === LOGIN_CHANGED_KEY) void loadSession();
     };
+    const onHashChange = () => setResetLink(readResetLink(window.location.hash));
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("hashchange", onHashChange);
+    };
   }, [loadSession]);
 
   useEffect(() => {
@@ -144,10 +153,16 @@ export function App() {
     }
   };
 
+  const closeResetLink = () => {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    setResetLink(null);
+  };
+
   const handleAuthenticated = (newSession: SessionInfo, initialState: PublicFamilyState) => {
     clearSession();
     setSession(newSession);
     setState(initialState);
+    closeResetLink();
     tellOtherTabs();
     showToast(`Welcome to ${initialState.name}, ${newSession.user.displayName}!`);
   };
@@ -204,7 +219,7 @@ export function App() {
     </div>
   );
 
-  if (startup !== "ready") {
+  if (startup !== "ready" && !resetLink) {
     return (
       <div className="min-h-screen haveli-pattern flex flex-col items-center justify-center gap-4 p-6 text-center text-sm text-[#E6C687]">
         {startup === "loading" ? (
@@ -228,10 +243,15 @@ export function App() {
     );
   }
 
-  if (!session || !state || !currentUser) {
+  if (resetLink || !session || !state || !currentUser) {
     return (
       <>
-        <EntryPortal onAuthenticated={handleAuthenticated} />
+        <EntryPortal
+          key={resetLink?.resetCode ?? "login"}
+          resetLink={resetLink}
+          onCancelReset={closeResetLink}
+          onAuthenticated={handleAuthenticated}
+        />
         {toastView}
       </>
     );
@@ -679,6 +699,17 @@ export function App() {
               showToast(`Updated role for ${res.updatedUser.displayName}.`);
             })
           }
+          onCreateResetLink={async (userId) => {
+            let link: string | null = null;
+            await runAction(async () => {
+              const res = await api.createResetCode(session.familyCode, userId);
+              link = buildResetLink(
+                { familyCode: session.familyCode, ...res },
+                window.location.origin
+              );
+            });
+            return link;
+          }}
           onChangePassword={async (currentPassword, newPassword) => {
             let changed = false;
             await runAction(async () => {

@@ -169,6 +169,8 @@ export interface PublicUser extends FamilyUser {
  */
 export interface UserCredentials {
   passwordHash?: string;
+  /** One-time code from a reset link made by the Family Master. */
+  reset?: { codeHash: string; expiresAt: string };
 }
 
 export const MIN_PASSWORD_LENGTH = 8;

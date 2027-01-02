@@ -33,6 +33,7 @@ export interface NewSession {
 }
 
 export const SESSION_DAYS = 30;
+const RESET_LINK_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_NAME_LENGTH = 80;
 const MAX_PASSWORD_LENGTH = 200;
@@ -407,11 +408,12 @@ export class FamilyStore {
     }
   }
 
-  /** Sets a password, which also logs the account out everywhere. */
+  /** Sets a password, which also cancels any reset link and logs the account out everywhere. */
   private setPassword(family: FamilyTreeRecord, user: FamilyUser, newPassword: unknown): NewSession {
     family.credentials[user.id] = {
       ...family.credentials[user.id],
-      passwordHash: hashPassword(checkNewPassword(newPassword))
+      passwordHash: hashPassword(checkNewPassword(newPassword)),
+      reset: undefined
     };
     this.endSessions(family, user.id);
     this.dropUnusedMasterPin(family);
@@ -522,6 +524,37 @@ export class FamilyStore {
       "Your current password is not right."
     );
     return this.setPassword(family, user, input.newPassword);
+  }
+
+  /** Makes the code for a one-time password link. The old password works until the link is used. */
+  createResetCode(family: FamilyTreeRecord, userId: string): { user: FamilyUser; resetCode: string } {
+    const user = family.users.find((u) => u.id === userId);
+    if (!user) throw new StoreError("User not found.", 404);
+    const resetCode = this.createToken();
+    family.credentials[user.id] = {
+      ...family.credentials[user.id],
+      reset: {
+        codeHash: hashToken(resetCode),
+        expiresAt: new Date(Date.now() + RESET_LINK_DAYS * DAY_MS).toISOString()
+      }
+    };
+    this.persist();
+    return { user, resetCode };
+  }
+
+  resetPassword(input: { code: string; resetCode: string; password: string }): NewSession {
+    const family = this.getFamilyRecord(asText(input.code));
+    const codeHash = hashToken(asText(input.resetCode));
+    const user = family.users.find((u) => {
+      const reset = family.credentials[u.id]?.reset;
+      return reset?.codeHash === codeHash && Date.parse(reset.expiresAt) > Date.now();
+    });
+    if (!user) {
+      throw new StoreError("This password link has expired or was already used. Ask for a new one.", 403);
+    }
+    const session = this.setPassword(family, user, input.password);
+    this.attempts.clear(`password:${family.code}:${user.id}`);
+    return session;
   }
 
   canApplyDirectly(family: FamilyTreeRecord, user: FamilyUser, action: ProposalAction): boolean {
