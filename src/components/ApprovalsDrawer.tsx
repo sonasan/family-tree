@@ -5,6 +5,7 @@ import type { ApprovalProposal, FamilyUser } from "../../shared/types.js";
 interface ApprovalsDrawerProps {
   proposals: ApprovalProposal[];
   currentUser: FamilyUser;
+  photoUrl: (photo?: string) => string | undefined;
   onClose: () => void;
   onApprove: (proposalId: string, note?: string) => Promise<void>;
   onReject: (proposalId: string, note?: string) => Promise<void>;
@@ -13,6 +14,7 @@ interface ApprovalsDrawerProps {
 export function ApprovalsDrawer({
   proposals,
   currentUser,
+  photoUrl,
   onClose,
   onApprove,
   onReject
@@ -106,6 +108,21 @@ export function ApprovalsDrawer({
 
               <div className="text-sm font-medium text-[#FAF3E6] leading-snug">{p.summary}</div>
 
+              {p.action.type === "update_member" && p.action.payload.patch.photo && (
+                <img
+                  src={photoUrl(p.action.payload.patch.photo)}
+                  alt="Suggested profile photo"
+                  className="w-28 h-28 rounded-full object-cover border-2 border-[#F0B94B]"
+                />
+              )}
+
+              {p.action.type === "claim_profile" && p.status === "pending" && isMaster && (
+                <p className="text-xs text-[#E6C687]/85 leading-relaxed">
+                  Check with them that this account is really theirs. Once approved, they can edit this
+                  profile without asking.
+                </p>
+              )}
+
               <div className="flex items-center gap-1.5 text-[11px] text-[#E6C687]/65">
                 <Clock className="w-3 h-3" />
                 <span>
@@ -144,7 +161,7 @@ export function ApprovalsDrawer({
                       className="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                     >
                       <Check className="w-3.5 h-3.5" />
-                      Approve &amp; Merge
+                      {p.action.type === "claim_profile" ? "Approve Claim" : "Approve & Merge"}
                     </button>
                     <button
                       type="button"

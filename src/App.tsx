@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Trees } from "lucide-react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Box, Network, Plus, Trees } from "lucide-react";
 import { computeTreeLayout } from "../shared/genealogy.js";
 import type {
   FamilyUser,
@@ -9,7 +9,8 @@ import type {
   Role,
   SessionInfo
 } from "../shared/types.js";
-import { api } from "./api.js";
+import { buildResetLink, readResetLink, type ResetLink } from "../shared/resetLink.js";
+import { api, ApiError } from "./api.js";
 import { AddMemberModal } from "./components/AddMemberModal.js";
 import { ApprovalsDrawer } from "./components/ApprovalsDrawer.js";
 import { EntryPortal } from "./components/EntryPortal.js";
@@ -19,22 +20,36 @@ import { ProfileDrawer } from "./components/ProfileDrawer.js";
 import { SettingsModal } from "./components/SettingsModal.js";
 import { SubTreeModal } from "./components/SubTreeModal.js";
 import { TopBar } from "./components/TopBar.js";
-import { TreeView3D } from "./components/TreeView3D.js";
+import { TreeView2D } from "./components/TreeView2D.js";
+import { toProfilePhoto } from "./photo.js";
 import { VersionsDrawer } from "./components/VersionsDrawer.js";
 
-const SESSION_KEY = "samaj_family_session_v1";
+// Three.js is large, so it only loads when someone opens the 3D village.
+const TreeView3D = lazy(() =>
+  import("./components/TreeView3D.js").then((m) => ({ default: m.TreeView3D }))
+);
+
+/** Written on every login and logout so that other open tabs notice. */
+const LOGIN_CHANGED_KEY = "samaj_login_changed";
+
+function tellOtherTabs() {
+  try {
+    localStorage.setItem(LOGIN_CHANGED_KEY, String(Date.now()));
+  } catch {
+    // Storage can be turned off; other tabs then notice on their next request
+  }
+}
 
 export function App() {
-  const [session, setSession] = useState<SessionInfo | null>(() => {
-    try {
-      const raw = sessionStorage.getItem(SESSION_KEY);
-      return raw ? (JSON.parse(raw) as SessionInfo) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [startup, setStartup] = useState<"loading" | "ready" | "offline">("loading");
+  const [resetLink, setResetLink] = useState<ResetLink | null>(() =>
+    readResetLink(window.location.hash)
+  );
   const [state, setState] = useState<PublicFamilyState | null>(null);
+  const [view, setView] = useState<"2d" | "3d">("2d");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [linkRequest, setLinkRequest] = useState<{ relation: RelationType } | null>(null);
   const [focusedSubTreeId, setFocusedSubTreeId] = useState<string | "all">("all");
   const [activeDrawer, setActiveDrawer] = useState<"none" | "approvals" | "versions">("none");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -44,7 +59,6 @@ export function App() {
   const [showAtlasModal, setShowAtlasModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [generationFilter, setGenerationFilter] = useState<number | "all">("all");
   const [highlightedPathIds, setHighlightedPathIds] = useState<string[]>([]);
   const [toast, setToast] = useState<{ text: string; tone: "gold" | "error" } | null>(null);
 
@@ -55,23 +69,49 @@ export function App() {
     }, 4000);
   };
 
-  useEffect(() => {
-    if (!session || state) return;
-    api
-      .getFamily(session.familyCode, session.token)
-      .then((res) => {
+  const clearSession = useCallback(() => {
+    setSession(null);
+    setState(null);
+    setSelectedMemberId(null);
+    setFocusedSubTreeId("all");
+    setHighlightedPathIds([]);
+    setActiveDrawer("none");
+    setShowSettingsModal(false);
+  }, []);
+
+  const loadSession = useCallback(async () => {
+    try {
+      const res = await api.getSession();
+      if (res.session) {
+        setSession(res.session);
         setState(res.state);
-        setSession((prev) => (prev ? { ...prev, user: res.user } : null));
-      })
-      .catch(() => {
-        sessionStorage.removeItem(SESSION_KEY);
-        setSession(null);
-      });
-  }, [session, state]);
+      } else {
+        clearSession();
+      }
+      setStartup("ready");
+    } catch {
+      // A connection problem is not a logout: offer to retry, or keep what is on screen.
+      setStartup((prev) => (prev === "ready" ? prev : "offline"));
+    }
+  }, [clearSession]);
+
+  useEffect(() => {
+    void loadSession();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LOGIN_CHANGED_KEY) void loadSession();
+    };
+    const onHashChange = () => setResetLink(readResetLink(window.location.hash));
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  }, [loadSession]);
 
   useEffect(() => {
     if (!session) return;
-    const unsubscribe = api.subscribeEvents(session.familyCode, session.token, "3d", {
+    const unsubscribe = api.subscribeEvents(session.familyCode, view, {
       onState: (nextState) => {
         setState(nextState);
         const refreshedUser = nextState.users.find((u) => u.id === session.user.id);
@@ -81,42 +121,58 @@ export function App() {
       },
       onPresence: (presence) => {
         setState((prev) => (prev ? { ...prev, presence } : prev));
-      }
+      },
+      onRefused: () => void loadSession()
     });
     return unsubscribe;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.token, session?.familyCode]);
+  }, [session?.user.id, session?.familyCode]);
 
   useEffect(() => {
     if (!session) return;
     api
-      .updatePresence(session.familyCode, session.token, {
-        activeView: "3d",
+      .updatePresence(session.familyCode, {
+        activeView: view,
         selectedMemberId: selectedMemberId ?? undefined
       })
       .catch(() => {
         // non-fatal
       });
-  }, [session, selectedMemberId]);
+  }, [session, selectedMemberId, view]);
+
+  useEffect(() => {
+    setLinkRequest(null);
+  }, [selectedMemberId]);
+
+  const runAction = async (fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) clearSession();
+      showToast(err instanceof Error ? err.message : "Action failed", "error");
+    }
+  };
+
+  const closeResetLink = () => {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    setResetLink(null);
+  };
 
   const handleAuthenticated = (newSession: SessionInfo, initialState: PublicFamilyState) => {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(newSession));
+    clearSession();
     setSession(newSession);
     setState(initialState);
-    setSelectedMemberId(null);
-    setFocusedSubTreeId("all");
-    setActiveDrawer("none");
+    closeResetLink();
+    tellOtherTabs();
     showToast(`Welcome to ${initialState.name}, ${newSession.user.displayName}!`);
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem(SESSION_KEY);
-    setSession(null);
-    setState(null);
-    setSelectedMemberId(null);
-    setFocusedSubTreeId("all");
-    setHighlightedPathIds([]);
-  };
+  const handleLogout = () =>
+    runAction(async () => {
+      await api.logOut();
+      clearSession();
+      tellOtherTabs();
+    });
 
   const layout = useMemo(() => {
     return computeTreeLayout(state?.members ?? [], state?.subTrees ?? []);
@@ -125,22 +181,19 @@ export function App() {
   const matchingIds = useMemo(() => {
     if (!state) return null;
     const q = searchQuery.trim().toLowerCase();
-    const hasFilter = q.length > 0 || generationFilter !== "all";
-    if (!hasFilter) return null;
+    if (!q) return null;
     const set = new Set<string>();
     for (const m of state.members) {
-      const genOk = generationFilter === "all" || m.generation === generationFilter;
-      const textOk =
-        !q ||
+      const matches =
         m.fullName.toLowerCase().includes(q) ||
         (m.gujaratiName?.toLowerCase().includes(q) ?? false) ||
         (m.nickname?.toLowerCase().includes(q) ?? false) ||
         (m.birthPlace?.toLowerCase().includes(q) ?? false) ||
         (m.currentCity?.toLowerCase().includes(q) ?? false);
-      if (genOk && textOk) set.add(m.id);
+      if (matches) set.add(m.id);
     }
     return set;
-  }, [state, searchQuery, generationFilter]);
+  }, [state, searchQuery]);
 
   const highlightedSet = useMemo(() => new Set(highlightedPathIds), [highlightedPathIds]);
 
@@ -154,17 +207,58 @@ export function App() {
     return state.members.find((m) => m.id === selectedMemberId) ?? null;
   }, [state, selectedMemberId]);
 
-  if (!session || !state || !currentUser) {
-    return <EntryPortal onAuthenticated={handleAuthenticated} />;
+  const toastView = toast && (
+    <div
+      className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-full px-5 py-2.5 text-xs font-semibold shadow-2xl border backdrop-blur-md ${
+        toast.tone === "error"
+          ? "bg-[#9E2A2B]/95 border-[#F6B4B5] text-white"
+          : "bg-[#22152C]/95 border-[#F0B94B] text-[#FAF3E6]"
+      }`}
+    >
+      {toast.text}
+    </div>
+  );
+
+  if (startup !== "ready" && !resetLink) {
+    return (
+      <div className="min-h-screen haveli-pattern flex flex-col items-center justify-center gap-4 p-6 text-center text-sm text-[#E6C687]">
+        {startup === "loading" ? (
+          <p>Opening your family tree…</p>
+        ) : (
+          <>
+            <p>The server could not be reached. Check your connection and try again.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setStartup("loading");
+                void loadSession();
+              }}
+              className="rounded-xl border border-[#D4942A]/50 bg-[#D4942A]/20 hover:bg-[#D4942A]/30 px-4 py-2 font-semibold text-[#F5CE75] cursor-pointer"
+            >
+              Try again
+            </button>
+          </>
+        )}
+      </div>
+    );
   }
 
-  const runAction = async (fn: () => Promise<void>) => {
-    try {
-      await fn();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Action failed", "error");
-    }
-  };
+  if (resetLink || !session || !state || !currentUser) {
+    return (
+      <>
+        <EntryPortal
+          key={resetLink?.resetCode ?? "login"}
+          resetLink={resetLink}
+          onCancelReset={closeResetLink}
+          onAuthenticated={handleAuthenticated}
+        />
+        {toastView}
+      </>
+    );
+  }
+
+  const photoUrl = (photo?: string) =>
+    photo ? api.photoUrl(session.familyCode, photo) : undefined;
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#140D19]">
@@ -173,9 +267,6 @@ export function App() {
         currentUser={currentUser}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        generationFilter={generationFilter}
-        onGenerationFilterChange={setGenerationFilter}
-        generations={layout.generations}
         onOpenApprovals={() => {
           setSelectedMemberId(null);
           setActiveDrawer((d) => (d === "approvals" ? "none" : "approvals"));
@@ -193,16 +284,33 @@ export function App() {
             setActiveDrawer("none");
             setSelectedMemberId(currentUser.claimedMemberId);
           } else {
-            showToast("Click any treehouse and press 'Claim as My Profile' to link yourself.");
+            showToast("Click yourself in the tree and press 'Claim as My Profile' to link yourself.");
           }
         }}
         onLogout={handleLogout}
       />
 
-      {/* Full-Screen 3D Banyan Grove World */}
+      {/* 2D chart for building the tree, 3D village generated from it */}
       <main className="relative flex-1 flex overflow-hidden">
         {/* Floating Grove Switcher Bar */}
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[92vw] overflow-x-auto flex items-center gap-1.5 rounded-full bg-[#170F1E]/90 border border-[#D4942A]/40 backdrop-blur-md px-2 py-1.5 shadow-2xl">
+          <div className="shrink-0 flex rounded-full bg-black/30 p-0.5" role="group" aria-label="View">
+            {(["2d", "3d"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                  view === v ? "bg-[#FAF3E6] text-[#1A1020]" : "text-[#E6C687] hover:text-white"
+                }`}
+              >
+                {v === "2d" ? <Network className="w-3.5 h-3.5" /> : <Box className="w-3.5 h-3.5" />}
+                {v === "2d" ? "2D Tree" : "3D Village"}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -262,26 +370,56 @@ export function App() {
           </button>
         </div>
 
-        <TreeView3D
-          layout={layout}
-          selectedMemberId={selectedMemberId}
-          focusedSubTreeId={focusedSubTreeId}
-          claimedMemberId={currentUser.claimedMemberId}
-          highlightedIds={highlightedSet}
-          matchingIds={matchingIds}
-          onSelectMember={(id) => {
-            setActiveDrawer("none");
-            setSelectedMemberId(id);
-          }}
-          onFocusSubTree={(stId) => {
-            setSelectedMemberId(null);
-            setFocusedSubTreeId(stId);
-          }}
-        />
+        {view === "2d" ? (
+          <TreeView2D
+            members={state.members}
+            subTrees={state.subTrees}
+            selectedMemberId={selectedMemberId}
+            focusedSubTreeId={focusedSubTreeId}
+            claimedMemberId={currentUser.claimedMemberId}
+            highlightedIds={highlightedSet}
+            matchingIds={matchingIds}
+            photoUrl={photoUrl}
+            drawerOpen={activeDrawer !== "none" || Boolean(selectedMember)}
+            onSelectMember={(id) => {
+              setActiveDrawer("none");
+              setSelectedMemberId(id);
+            }}
+            onAddRelative={(relation) => {
+              setActiveDrawer("none");
+              setLinkRequest({ relation });
+            }}
+          />
+        ) : (
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-sm text-[#E6C687]">
+                Opening the 3D village…
+              </div>
+            }
+          >
+            <TreeView3D
+              layout={layout}
+              selectedMemberId={selectedMemberId}
+              focusedSubTreeId={focusedSubTreeId}
+              claimedMemberId={currentUser.claimedMemberId}
+              highlightedIds={highlightedSet}
+              matchingIds={matchingIds}
+              onSelectMember={(id) => {
+                setActiveDrawer("none");
+                setSelectedMemberId(id);
+              }}
+              onFocusSubTree={(stId) => {
+                setSelectedMemberId(null);
+                setFocusedSubTreeId(stId);
+              }}
+            />
+          </Suspense>
+        )}
 
         {highlightedPathIds.length > 0 && (
           <div className="absolute top-16 left-5 z-20 rounded-full bg-[#9E2A2B]/90 border border-[#F0B94B] px-3.5 py-1.5 text-xs text-[#FAF3E6] flex items-center gap-2 shadow-lg">
-            <span>Kinship trail glowing ({highlightedPathIds.length} treehouses)</span>
+            <span>Kinship trail ({highlightedPathIds.length} people)</span>
             <button
               type="button"
               onClick={() => setHighlightedPathIds([])}
@@ -297,6 +435,22 @@ export function App() {
             member={selectedMember}
             state={state}
             currentUser={currentUser}
+            linkRequest={linkRequest}
+            photoUrl={photoUrl}
+            onChangePhoto={(memberId, file) =>
+              runAction(async () => {
+                const picture = file && (await toProfilePhoto(file));
+                const res = await api.setPhoto(session.familyCode, memberId, picture);
+                setState(res.state);
+                showToast(
+                  !res.applied
+                    ? "Photo change submitted to Kula Pramukh Approval Queue."
+                    : picture
+                      ? `Photo saved (v${res.version?.versionNumber}).`
+                      : `Photo removed (v${res.version?.versionNumber}).`
+                );
+              })
+            }
             onClose={() => setSelectedMemberId(null)}
             onSelectMember={(id) => setSelectedMemberId(id)}
             onBranchSubTree={(memberId) => {
@@ -305,17 +459,27 @@ export function App() {
             }}
             onClaimProfile={(memberId) =>
               runAction(async () => {
-                const res = await api.claimProfile(session.familyCode, session.token, memberId);
+                const res = await api.claimProfile(session.familyCode, memberId);
                 setState(res.state);
                 setSession((prev) => (prev ? { ...prev, user: res.user } : null));
-                showToast("Treehouse claimed! You can now update your own details directly.");
+                showToast(
+                  res.applied
+                    ? "Treehouse claimed! You can now update your own details directly."
+                    : "Claim sent. A Kula Pramukh needs to approve it first."
+                );
+              })
+            }
+            onRemoveClaim={(memberId) =>
+              runAction(async () => {
+                const res = await api.removeClaim(session.familyCode, memberId);
+                setState(res.state);
+                showToast(`Claim taken back from ${res.user.displayName}.`);
               })
             }
             onUpdateMember={(memberId, patch) =>
               runAction(async () => {
                 const res = await api.updateMember(
                   session.familyCode,
-                  session.token,
                   memberId,
                   patch
                 );
@@ -329,7 +493,7 @@ export function App() {
             }
             onDeleteMember={(memberId) =>
               runAction(async () => {
-                const res = await api.deleteMember(session.familyCode, session.token, memberId);
+                const res = await api.deleteMember(session.familyCode, memberId);
                 setState(res.state);
                 if (res.applied) setSelectedMemberId(null);
                 showToast(
@@ -341,7 +505,7 @@ export function App() {
             }
             onLinkExisting={(sourceId, targetId, relType) =>
               runAction(async () => {
-                const res = await api.linkRelation(session.familyCode, session.token, {
+                const res = await api.linkRelation(session.familyCode, {
                   sourceMemberId: sourceId,
                   targetMemberId: targetId,
                   relationType: relType
@@ -354,9 +518,24 @@ export function App() {
                 );
               })
             }
+            onUnlink={(sourceId, targetId, relType) =>
+              runAction(async () => {
+                const res = await api.unlinkRelation(session.familyCode, {
+                  sourceMemberId: sourceId,
+                  targetMemberId: targetId,
+                  relationType: relType
+                });
+                setState(res.state);
+                showToast(
+                  res.applied
+                    ? `Link removed (v${res.version?.versionNumber}).`
+                    : "Link removal submitted for Kula Pramukh approval."
+                );
+              })
+            }
             onCreateLinkedMember={(member, linkToMemberId, relationType) =>
               runAction(async () => {
-                const res = await api.addMember(session.familyCode, session.token, {
+                const res = await api.addMember(session.familyCode, {
                   member,
                   linkToMemberId,
                   relationType
@@ -378,25 +557,28 @@ export function App() {
         {activeDrawer === "approvals" && (
           <ApprovalsDrawer
             proposals={state.proposals}
+            photoUrl={photoUrl}
             currentUser={currentUser}
             onClose={() => setActiveDrawer("none")}
             onApprove={(proposalId, note) =>
               runAction(async () => {
                 const res = await api.approveProposal(
                   session.familyCode,
-                  session.token,
                   proposalId,
                   note
                 );
                 setState(res.state);
-                showToast(`Approved & merged as v${res.version.versionNumber}.`);
+                showToast(
+                  res.version
+                    ? `Approved & merged as v${res.version.versionNumber}.`
+                    : `Claim approved. ${res.proposal.submittedByName} can now edit their own profile.`
+                );
               })
             }
             onReject={(proposalId, note) =>
               runAction(async () => {
                 const res = await api.rejectProposal(
                   session.familyCode,
-                  session.token,
                   proposalId,
                   note
                 );
@@ -416,7 +598,6 @@ export function App() {
               runAction(async () => {
                 const res = await api.restoreVersion(
                   session.familyCode,
-                  session.token,
                   versionId
                 );
                 setState(res.state);
@@ -434,7 +615,7 @@ export function App() {
           onClose={() => setShowAddModal(false)}
           onSubmit={(member: Omit<MemberNode, "id" | "updatedAt" | "updatedBy">, linkTo?: string, rel?: RelationType) =>
             runAction(async () => {
-              const res = await api.addMember(session.familyCode, session.token, {
+              const res = await api.addMember(session.familyCode, {
                 member,
                 linkToMemberId: linkTo,
                 relationType: rel
@@ -461,7 +642,7 @@ export function App() {
           onClose={() => setShowSubTreeModal(false)}
           onSubmit={(payload) =>
             runAction(async () => {
-              const res = await api.createSubTree(session.familyCode, session.token, payload);
+              const res = await api.createSubTree(session.familyCode, payload);
               setState(res.state);
               if (res.applied && res.createdSubTreeId) {
                 setSelectedMemberId(null);
@@ -511,7 +692,7 @@ export function App() {
           onClose={() => setShowSettingsModal(false)}
           onToggleEditorApproval={(reqApproval) =>
             runAction(async () => {
-              const res = await api.updateSettings(session.familyCode, session.token, {
+              const res = await api.updateSettings(session.familyCode, {
                 requireApprovalForEditors: reqApproval
               });
               setState(res.state);
@@ -526,7 +707,6 @@ export function App() {
             runAction(async () => {
               const res = await api.updateUserRole(
                 session.familyCode,
-                session.token,
                 userId,
                 role
               );
@@ -534,20 +714,31 @@ export function App() {
               showToast(`Updated role for ${res.updatedUser.displayName}.`);
             })
           }
+          onCreateResetLink={async (userId) => {
+            let link: string | null = null;
+            await runAction(async () => {
+              const res = await api.createResetCode(session.familyCode, userId);
+              link = buildResetLink(
+                { familyCode: session.familyCode, ...res },
+                window.location.origin
+              );
+            });
+            return link;
+          }}
+          onChangePassword={async (currentPassword, newPassword) => {
+            let changed = false;
+            await runAction(async () => {
+              const res = await api.changePassword({ currentPassword, newPassword });
+              setState(res.state);
+              changed = true;
+              showToast("Password changed. Your other devices have been logged out.");
+            });
+            return changed;
+          }}
         />
       )}
 
-      {toast && (
-        <div
-          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-full px-5 py-2.5 text-xs font-semibold shadow-2xl border backdrop-blur-md ${
-            toast.tone === "error"
-              ? "bg-[#9E2A2B]/95 border-[#F6B4B5] text-white"
-              : "bg-[#22152C]/95 border-[#F0B94B] text-[#FAF3E6]"
-          }`}
-        >
-          {toast.text}
-        </div>
-      )}
+      {toastView}
     </div>
   );
 }

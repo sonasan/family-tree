@@ -1,9 +1,19 @@
 import { computeMemberDiff } from "../shared/genealogy.js";
-import type { FamilyTreeRecord, MemberNode, SubTree } from "../shared/types.js";
+import type { FamilyTreeRecord, FamilyUser, MemberNode, SubTree } from "../shared/types.js";
 
 export const DEMO_FAMILY_CODE = "SAMAJ-1947";
-export const DEMO_MASTER_PIN = "1947";
-export const DEMO_EDITOR_PIN = "2026";
+/** Every demo account uses this password, which is shown on the login page. */
+export const DEMO_PASSWORD = "samaj-demo";
+export const DEMO_ACCOUNT_IDS = ["u_seed_master", "u_seed_editor", "u_seed_member", "u_super_master"];
+
+/** The demo member. Also added to demo families saved before accounts had passwords. */
+export const DEMO_MEMBER: FamilyUser = {
+  id: "u_seed_member",
+  displayName: "Aarav Patel",
+  role: "member",
+  joinedAt: "2026-01-01T00:00:00.000Z",
+  lastSeenAt: "2026-01-01T00:00:00.000Z"
+};
 
 export function createSeedFamily(): FamilyTreeRecord {
   const t1 = "2026-01-14T10:00:00.000Z";
@@ -539,8 +549,6 @@ export function createSeedFamily(): FamilyTreeRecord {
       "Sample 3-tree Gujarati Banyan Grove connecting the Desai–Patel Parivar (Anand) with the Mehta Parivar (Vadodara) and Desai Parivar (Surat) via glowing skybridges.",
     isSample: true,
     requireApprovalForEditors: false,
-    masterPin: DEMO_MASTER_PIN,
-    editorPin: DEMO_EDITOR_PIN,
     createdAt: t1,
     subTrees: allSubTrees,
     members: allMembers,
@@ -560,8 +568,10 @@ export function createSeedFamily(): FamilyTreeRecord {
         claimedMemberId: "m_priya",
         joinedAt: t2,
         lastSeenAt: t3
-      }
+      },
+      { ...DEMO_MEMBER }
     ],
+    credentials: {},
     proposals: [
       {
         id: "prop_seed_1",
