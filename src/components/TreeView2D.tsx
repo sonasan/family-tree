@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Plus, ZoomIn, ZoomOut } from "lucide-react";
 import { CARD_H, CARD_W, computeFamilyChart, type ChartNode, type ChartRepeat } from "../../shared/familyChart.js";
-import { formatLifeSpan, isMemberDeceased } from "../../shared/genealogy.js";
+import { formatLifeSpan, getInitials, isMemberDeceased } from "../../shared/genealogy.js";
 import type { MemberNode, RelationType, SubTree } from "../../shared/types.js";
 
 interface TreeView2DProps {
@@ -12,6 +12,7 @@ interface TreeView2DProps {
   claimedMemberId?: string;
   highlightedIds: Set<string>;
   matchingIds: Set<string> | null;
+  photoUrl: (photo?: string) => string | undefined;
   drawerOpen: boolean;
   onSelectMember: (memberId: string) => void;
   onAddRelative: (relation: RelationType) => void;
@@ -29,6 +30,10 @@ const DRAWER_W = 410;
 const TOP_INSET = 64;
 const LEGEND_H = 128;
 const PHONE_W = 640;
+/** The round photo on each card */
+const PHOTO_R = 21;
+const PHOTO_X = 29;
+const TEXT_X = PHOTO_X + PHOTO_R + 8;
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
 const shorten = (text: string, max: number) =>
@@ -42,6 +47,7 @@ export function TreeView2D({
   claimedMemberId,
   highlightedIds,
   matchingIds,
+  photoUrl,
   drawerOpen,
   onSelectMember,
   onAddRelative
@@ -232,6 +238,7 @@ export function TreeView2D({
     const dimmed = matchingIds !== null && !matchingIds.has(m.id);
     const years = formatLifeSpan(m);
     const you = m.id === claimedMemberId;
+    const photo = photoUrl(m.photo);
     const details =
       linkedIds.has(m.id) || members.length === 1
         ? `${years}${you ? " · You" : ""}`
@@ -258,11 +265,26 @@ export function TreeView2D({
             strokeWidth={isSelected || lit ? 3 : repeat ? 1.6 : 1.2}
             strokeDasharray={repeat ? "6 4" : undefined}
           />
-          <rect x={10} y={16} width={4} height={CARD_H - 32} rx={2} fill={m.avatarColor} />
-          <text x={22} y={24} fontSize={14} fontWeight={600} fill="#3B2314">
+          {/* Initials stay underneath in case the photo cannot load. */}
+          <circle cx={PHOTO_X} cy={CARD_H / 2} r={PHOTO_R} fill={m.avatarColor} />
+          <text x={PHOTO_X} y={CARD_H / 2 + 5} textAnchor="middle" fontSize={14} fontWeight={700} fill="#FAF3E6">
+            {getInitials(m.fullName)}
+          </text>
+          {photo && (
+            <image
+              href={photo}
+              x={PHOTO_X - PHOTO_R}
+              y={CARD_H / 2 - PHOTO_R}
+              width={PHOTO_R * 2}
+              height={PHOTO_R * 2}
+              preserveAspectRatio="xMidYMid slice"
+              clipPath="url(#chart-photo)"
+            />
+          )}
+          <text x={TEXT_X} y={24} fontSize={14} fontWeight={600} fill="#3B2314">
             {shorten(m.fullName, 19)}
           </text>
-          <text x={22} y={43} fontSize={12} fill={repeat ? "#1F6E6C" : "#7A6044"}>
+          <text x={TEXT_X} y={43} fontSize={12} fill={repeat ? "#1F6E6C" : "#7A6044"}>
             {repeat ? shorten(`${repeat.where} →`, 24) : details}
           </text>
         </g>
@@ -312,6 +334,9 @@ export function TreeView2D({
         onPointerCancel={handlePointerEnd}
         onPointerLeave={handlePointerEnd}
       >
+        <clipPath id="chart-photo" clipPathUnits="objectBoundingBox">
+          <circle cx={0.5} cy={0.5} r={0.5} />
+        </clipPath>
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
           {chart.trees.map((t) => (
             <g key={t.subTree.id}>

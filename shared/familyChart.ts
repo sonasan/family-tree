@@ -16,7 +16,7 @@ import type { MemberNode, SubTree } from "./types.js";
  *   their own card points back to it.
  */
 
-export const CARD_W = 184;
+export const CARD_W = 212;
 export const CARD_H = 56;
 /** Centre to centre, for partners and for neighbours who are not a couple */
 const PARTNER_STEP = CARD_W + 26;

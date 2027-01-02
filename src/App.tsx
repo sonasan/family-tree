@@ -296,6 +296,7 @@ export function App() {
             claimedMemberId={currentUser.claimedMemberId}
             highlightedIds={highlightedSet}
             matchingIds={matchingIds}
+            photoUrl={photoUrl}
             drawerOpen={activeDrawer !== "none" || Boolean(selectedMember)}
             onSelectMember={(id) => {
               setActiveDrawer("none");
