@@ -52,6 +52,12 @@ export function formatLifeSpan(member: MemberNode): string {
   return "Year not listed";
 }
 
+/** For pick lists: the years tell apart people who share a name */
+export function nameWithYears(member: MemberNode): string {
+  const known = extractBirthYear(member.birthDate) || member.passedYear || member.deathYear;
+  return known ? `${member.fullName} (${formatLifeSpan(member)})` : member.fullName;
+}
+
 function hashSeed(str: string): number {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -546,7 +552,6 @@ export function computeFamilyInsights(
   subTrees: SubTree[],
   referenceDate = new Date()
 ): FamilyInsights {
-  const generations = new Set(members.map((m) => m.generation));
   let ancestorCount = 0;
   const gamCounts = new Map<string, number>();
   const cityCounts = new Map<string, number>();
@@ -633,7 +638,6 @@ export function computeFamilyInsights(
   return {
     totalMembers: members.length,
     totalSubTrees: subTrees.length,
-    generationsCount: generations.size,
     livingCount: members.length - ancestorCount,
     ancestorCount,
     topGams: sortCounts(gamCounts),

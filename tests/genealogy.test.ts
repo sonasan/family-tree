@@ -131,7 +131,6 @@ describe("Genealogy Banyan Grove Layout & Kinship Engine", () => {
     const insights = computeFamilyInsights(superFam.members, superFam.subTrees, new Date("2026-06-15T12:00:00Z"));
     expect(insights.totalMembers).toBe(500);
     expect(insights.totalSubTrees).toBe(10);
-    expect(insights.generationsCount).toBe(6);
     expect(insights.livingCount + insights.ancestorCount).toBe(500);
     expect(insights.topGams.length).toBeGreaterThan(0);
     expect(insights.topCities.length).toBeGreaterThan(0);

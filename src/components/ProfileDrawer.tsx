@@ -24,6 +24,7 @@ import {
   getSiblingsOf,
   getSpousesOf,
   isMemberDeceased,
+  nameWithYears,
   resolveCharacterAppearance
 } from "../../shared/genealogy.js";
 import {
@@ -92,7 +93,6 @@ export function ProfileDrawer({
   const [birthPlace, setBirthPlace] = useState(member.birthPlace ?? "");
   const [currentCity, setCurrentCity] = useState(member.currentCity ?? "");
   const [bio, setBio] = useState(member.bio ?? "");
-  const [generation, setGeneration] = useState(member.generation);
   const [avatarColor, setAvatarColor] = useState(member.avatarColor);
   const [profession, setProfession] = useState(member.profession ?? "");
   const [anniversary, setAnniversary] = useState(member.anniversary ?? "");
@@ -122,7 +122,6 @@ export function ProfileDrawer({
     setBirthPlace(member.birthPlace ?? "");
     setCurrentCity(member.currentCity ?? "");
     setBio(member.bio ?? "");
-    setGeneration(member.generation);
     setAvatarColor(member.avatarColor);
     setProfession(member.profession ?? "");
     setAnniversary(member.anniversary ?? "");
@@ -141,8 +140,6 @@ export function ProfileDrawer({
   const spouses = getSpousesOf(state.members, member.id);
   const children = getChildrenOf(state.members, member.id);
   const siblings = getSiblingsOf(state.members, member.id);
-
-  const hasLinks = parents.length + spouses.length + children.length > 0;
 
   const handleUnlink = async (rel: MemberNode, relation: RelationType) => {
     const question = canLinkDirectly
@@ -187,7 +184,6 @@ export function ProfileDrawer({
         birthPlace: birthPlace.trim() || undefined,
         currentCity: currentCity.trim() || undefined,
         bio: bio.trim() || undefined,
-        generation: Number(generation) || member.generation,
         avatarColor
       });
       setTab("details");
@@ -275,8 +271,6 @@ export function ProfileDrawer({
                 <div className="font-gujarati text-sm text-[#F0B94B]">{member.gujaratiName}</div>
               )}
               <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-[#E6C687]/80">
-                <span>Gen {member.generation}</span>
-                <span>•</span>
                 <span>{formatLifeSpan(member)}</span>
                 {member.nickname && (
                   <>
@@ -585,39 +579,22 @@ export function ProfileDrawer({
               />
               <span>Honor as Smriti Ancestor (lights golden Memorial Diya on 3D porch)</span>
             </label>
-            <div className="grid grid-cols-2 gap-2.5 items-center">
-              <div>
-                <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                  Generation
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={12}
-                  disabled={hasLinks}
-                  title={hasLinks ? "Worked out from this person's relatives" : undefined}
-                  value={generation}
-                  onChange={(e) => setGeneration(Number(e.target.value))}
-                  className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                  Medallion Hue
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {HERITAGE_AVATAR_COLORS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setAvatarColor(c)}
-                      style={{ backgroundColor: c }}
-                      className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
-                        avatarColor === c ? "border-white scale-110" : "border-transparent"
-                      }`}
-                    />
-                  ))}
-                </div>
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
+                Medallion Hue
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {HERITAGE_AVATAR_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setAvatarColor(c)}
+                    style={{ backgroundColor: c }}
+                    className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
+                      avatarColor === c ? "border-white scale-110" : "border-transparent"
+                    }`}
+                  />
+                ))}
               </div>
             </div>
             <div>
@@ -713,7 +690,7 @@ export function ProfileDrawer({
                   <option value="">Choose a relative...</option>
                   {otherMembers.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.fullName} (Gen {m.generation})
+                      {nameWithYears(m)}
                     </option>
                   ))}
                 </select>
@@ -811,7 +788,7 @@ function RelationSection({
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-[#FAF3E6] truncate">{rel.fullName}</div>
                 <div className="text-[10px] text-[#E6C687]/65 truncate">
-                  {rel.birthPlace || `Generation ${rel.generation}`}
+                  {rel.birthPlace || formatLifeSpan(rel)}
                 </div>
               </div>
             </button>

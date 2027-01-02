@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Plus, ZoomIn, ZoomOut } from "lucide-react";
-import { CARD_H, CARD_W, computeFamilyChart, type ChartNode } from "../../shared/familyChart.js";
+import { CARD_H, CARD_W, computeFamilyChart, type ChartNode, type ChartRepeat } from "../../shared/familyChart.js";
 import { formatLifeSpan, isMemberDeceased } from "../../shared/genealogy.js";
 import type { MemberNode, RelationType, SubTree } from "../../shared/types.js";
 
@@ -27,7 +27,7 @@ const MIN_SCALE = 0.03;
 const MAX_SCALE = 2;
 const DRAWER_W = 410;
 const TOP_INSET = 64;
-const LEGEND_H = 92;
+const LEGEND_H = 128;
 const PHONE_W = 640;
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
@@ -102,18 +102,21 @@ export function TreeView2D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusedSubTreeId]);
 
-  const selected = selectedMemberId ? chart.nodeById.get(selectedMemberId) : undefined;
-  useEffect(() => {
-    if (!selected) return;
+  const centreOn = (node: ChartNode) => {
     const { w, h } = freeArea();
     setView((v) => {
       const scale = Math.max(v.scale, 0.75);
       return {
         scale,
-        x: w / 2 - selected.x * scale,
-        y: TOP_INSET + h / 2 - (selected.y + CARD_H / 2) * scale
+        x: w / 2 - node.x * scale,
+        y: TOP_INSET + h / 2 - (node.y + CARD_H / 2) * scale
       };
     });
+  };
+
+  const selected = selectedMemberId ? chart.nodeById.get(selectedMemberId) : undefined;
+  useEffect(() => {
+    if (selected) centreOn(selected);
     // Only when the selection or its place in the chart changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMemberId, selected?.x, selected?.y]);
@@ -175,67 +178,113 @@ export function TreeView2D({
     pointers.current.delete(e.pointerId);
   };
 
-  const select = (id: string) => {
-    if (!moved.current) onSelectMember(id);
+  /** Selects someone and moves to their own card, even if they were already selected. */
+  const goTo = (id: string) => {
+    const node = chart.nodeById.get(id);
+    if (node) centreOn(node);
+    onSelectMember(id);
   };
+
+  /** Makes an SVG group work as a button, without reacting to the end of a drag. */
+  const button = (label: string, act: () => void) => ({
+    role: "button",
+    tabIndex: 0,
+    "aria-label": label,
+    onClick: () => {
+      if (!moved.current) act();
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        act();
+      }
+    }
+  });
 
   const isLit = (fromIds: string[], toId: string) =>
     highlightedIds.has(toId) && fromIds.some((id) => highlightedIds.has(id));
   const links = useMemo(
     () =>
+      // Marriage lines cover the start of the line to the children.
       [...chart.links].sort(
-        (a, b) => Number(isLit(a.fromIds, a.toId)) - Number(isLit(b.fromIds, b.toId))
+        (a, b) =>
+          Number(a.kind !== "child") - Number(b.kind !== "child") ||
+          Number(isLit(a.fromIds, a.toId)) - Number(isLit(b.fromIds, b.toId))
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [chart, highlightedIds]
   );
 
+  const linkedIds = useMemo(
+    () => new Set(chart.links.flatMap((l) => [...l.fromIds, l.toId])),
+    [chart]
+  );
+
   // Keep family names readable when zoomed out to a large samaj.
   const titleSize = Math.min(150, Math.max(20, 12 / view.scale));
 
-  const renderCard = (n: ChartNode) => {
+  const renderCard = (n: ChartNode | ChartRepeat) => {
     const m = n.member;
+    const repeat = "where" in n ? n : null;
     const isSelected = m.id === selectedMemberId;
-    const dimmed = matchingIds !== null && !matchingIds.has(m.id);
     const lit = highlightedIds.has(m.id);
     const passed = isMemberDeceased(m);
+    const dimmed = matchingIds !== null && !matchingIds.has(m.id);
+    const years = formatLifeSpan(m);
+    const you = m.id === claimedMemberId;
+    const details =
+      linkedIds.has(m.id) || members.length === 1
+        ? `${years}${you ? " · You" : ""}`
+        : `${you ? "You · " : /\d/.test(years) ? `${years} · ` : ""}Not linked yet`;
     return (
-      <g
-        key={m.id}
-        data-member-id={m.id}
-        role="button"
-        tabIndex={0}
-        aria-label={`${m.fullName}, generation ${m.generation}`}
-        aria-pressed={isSelected}
-        transform={`translate(${n.x - CARD_W / 2} ${n.y})`}
-        opacity={dimmed ? 0.22 : 1}
-        className="cursor-pointer chart-card"
-        onClick={() => select(m.id)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSelectMember(m.id);
-          }
-        }}
-      >
-        <title>{m.fullName}</title>
-        <rect
-          className="chart-card-box"
-          width={CARD_W}
-          height={CARD_H}
-          rx={8}
-          fill={isSelected || lit ? "#FFF1CC" : passed ? "#EFE8DB" : "#FFFFFF"}
-          stroke={isSelected ? "#9E2A2B" : lit ? "#D4942A" : "#CDB68C"}
-          strokeWidth={isSelected || lit ? 3 : 1.2}
-        />
-        <rect x={6} y={10} width={4} height={CARD_H - 20} rx={2} fill={m.avatarColor} />
-        <text x={20} y={24} fontSize={14} fontWeight={600} fill="#3B2314">
-          {shorten(m.fullName, 20)}
-        </text>
-        <text x={20} y={43} fontSize={12} fill="#7A6044">
-          {formatLifeSpan(m)}
-          {m.id === claimedMemberId ? " · You" : ""}
-        </text>
+      <g key={repeat?.id ?? m.id} transform={`translate(${n.x - CARD_W / 2} ${n.y})`} opacity={dimmed ? 0.22 : 1}>
+        <g
+          {...(repeat
+            ? button(`${m.fullName}, shown again. Go to their own card, ${repeat.where}`, () => goTo(m.id))
+            : button(`${m.fullName}, ${details}`, () => onSelectMember(m.id)))}
+          data-member-id={repeat ? undefined : m.id}
+          data-repeat-of={repeat ? m.id : undefined}
+          aria-pressed={repeat ? undefined : isSelected}
+          className="cursor-pointer chart-card"
+        >
+          <title>{repeat ? `${m.fullName} · ${repeat.where}` : m.fullName}</title>
+          <rect
+            className="chart-card-box"
+            width={CARD_W}
+            height={CARD_H}
+            rx={m.gender === "male" ? 2 : m.gender === "female" ? CARD_H / 2 : 10}
+            fill={isSelected || lit ? "#FFF1CC" : repeat ? "#FAF3E6" : passed ? "#EFE8DB" : "#FFFFFF"}
+            stroke={isSelected ? "#9E2A2B" : lit ? "#D4942A" : repeat ? "#1F6E6C" : "#CDB68C"}
+            strokeWidth={isSelected || lit ? 3 : repeat ? 1.6 : 1.2}
+            strokeDasharray={repeat ? "6 4" : undefined}
+          />
+          <rect x={10} y={16} width={4} height={CARD_H - 32} rx={2} fill={m.avatarColor} />
+          <text x={22} y={24} fontSize={14} fontWeight={600} fill="#3B2314">
+            {shorten(m.fullName, 19)}
+          </text>
+          <text x={22} y={43} fontSize={12} fill={repeat ? "#1F6E6C" : "#7A6044"}>
+            {repeat ? shorten(`${repeat.where} →`, 24) : details}
+          </text>
+        </g>
+        {!repeat && "parentsElsewhere" in n && n.parentsElsewhere.map((p, i, all) => {
+          const w = Math.min(150, (CARD_W - 16) / all.length - 4);
+          const names = p.parents.map((x) => x.fullName).join(" and ");
+          return (
+            <g
+              key={p.label}
+              {...button(`Parents of ${m.fullName}: ${names}. Go to them`, () => goTo(p.parents[0].id))}
+              data-parents-of={m.id}
+              transform={`translate(${CARD_W / 2 + (i - all.length / 2) * (w + 4) + 2} -20)`}
+              className="cursor-pointer chart-card"
+            >
+              <title>{`Parents: ${names}`}</title>
+              <rect className="chart-card-box" width={w} height={18} rx={9} fill="#E4EFEC" stroke="#1F6E6C" strokeWidth={1} />
+              <text x={w / 2} y={13} textAnchor="middle" fontSize={11} fontWeight={600} fill="#1F6E6C">
+                {shorten(`↑ ${p.label}`, Math.floor((w - 12) / 6.3))}
+              </text>
+            </g>
+          );
+        })}
       </g>
     );
   };
@@ -293,24 +342,44 @@ export function TreeView2D({
             {links.map((l) => {
               const lit = isLit(l.fromIds, l.toId);
               return (
-                <path
-                  key={l.id}
-                  d={l.path}
-                  stroke={lit ? "#D4942A" : l.kind === "spouse" ? "#B5445A" : l.crossTree ? "#1F6E6C" : "#9C7B52"}
-                  strokeWidth={lit ? 5 : l.kind === "spouse" ? 3 : 1.8}
-                  strokeDasharray={l.crossTree ? "9 7" : undefined}
-                />
+                <React.Fragment key={l.id}>
+                  <path
+                    d={l.path}
+                    stroke={lit ? "#D4942A" : l.kind === "child" ? "#9C7B52" : "#B5445A"}
+                    strokeWidth={l.kind === "spouse" ? (lit ? 9 : 6.5) : lit ? 5 : 1.8}
+                    strokeDasharray={l.kind === "co-parent" ? "5 4" : undefined}
+                  />
+                  {l.kind === "spouse" && <path d={l.path} stroke="#FAF3E6" strokeWidth={3} />}
+                </React.Fragment>
               );
             })}
           </g>
+          {chart.repeats.map(renderCard)}
           {chart.nodes.map(renderCard)}
         </g>
       </svg>
 
       <div className="absolute left-3 bottom-3 rounded-xl bg-white/90 border border-[#CDB68C] px-3 py-2 text-[11px] text-[#3B2314] space-y-1 pointer-events-none hidden sm:block">
-        <LegendRow stroke="#B5445A" width={3} label="Married" />
-        <LegendRow stroke="#9C7B52" width={2} label="Parent and child" />
-        <LegendRow stroke="#1F6E6C" width={2} dash="6 4" label="Link to another family tree" />
+        <LegendRow label="Married">
+          <path d="M0 4.5H28M0 9.5H28" stroke="#B5445A" strokeWidth={1.8} />
+        </LegendRow>
+        {chart.links.some((l) => l.kind === "co-parent") && (
+          <LegendRow label="Parents, no marriage recorded">
+            <path d="M0 7H28" stroke="#B5445A" strokeWidth={1.8} strokeDasharray="5 4" />
+          </LegendRow>
+        )}
+        <LegendRow label="Parents above, children below">
+          <path d="M14 0V7M3 14V7H25V14" stroke="#9C7B52" strokeWidth={1.8} />
+        </LegendRow>
+        <LegendRow label="Man · Woman">
+          <rect x={1} y={2} width={11} height={10} stroke="#8A6D45" strokeWidth={1.5} />
+          <rect x={16} y={2} width={11} height={10} rx={5} stroke="#8A6D45" strokeWidth={1.5} />
+        </LegendRow>
+        {chart.repeats.length > 0 && (
+          <LegendRow label="Shown again: click for their own card">
+            <rect x={1} y={2} width={26} height={10} rx={2} stroke="#1F6E6C" strokeWidth={1.5} strokeDasharray="4 3" />
+          </LegendRow>
+        )}
       </div>
 
       <div
@@ -348,21 +417,11 @@ export function TreeView2D({
   );
 }
 
-function LegendRow({
-  stroke,
-  width,
-  dash,
-  label
-}: {
-  stroke: string;
-  width: number;
-  dash?: string;
-  label: string;
-}) {
+function LegendRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <svg width="28" height="6" aria-hidden="true">
-        <line x1="0" y1="3" x2="28" y2="3" stroke={stroke} strokeWidth={width} strokeDasharray={dash} />
+      <svg width="28" height="14" fill="none" aria-hidden="true">
+        {children}
       </svg>
       {label}
     </div>

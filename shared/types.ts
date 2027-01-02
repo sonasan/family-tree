@@ -362,7 +362,6 @@ export interface KinshipResult {
 export interface FamilyInsights {
   totalMembers: number;
   totalSubTrees: number;
-  generationsCount: number;
   livingCount: number;
   ancestorCount: number;
   topGams: { name: string; count: number }[];
