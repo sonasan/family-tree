@@ -92,7 +92,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(rejected.body.proposal.status).toBe("rejected");
   });
 
-  it("supports creating companion Sub-Trees directly as Admin and via Approval Queue as Sadasya", async () => {
+  it("supports creating companion Sub-Trees directly as Admin and via Approval Queue as Member", async () => {
     const { app } = appBundle;
 
     const masterRes = await logIn(app, DEMO_FAMILY_CODE, "Harishbhai Patel");
@@ -129,7 +129,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(masterCreate.body.version.versionNumber).toBe(3);
     expect(masterCreate.body.state.subTrees).toHaveLength(4);
 
-    // Sadasya proposes a Joshi Parivar sub-tree -> 202 pending -> Admin approves -> v4
+    // Member proposes a Joshi Parivar sub-tree -> 202 pending -> Admin approves -> v4
     const memberPropose = await request(app)
       .post(`/api/families/${DEMO_FAMILY_CODE}/subtrees`)
       .set("Cookie", memberCookie)

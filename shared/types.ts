@@ -56,9 +56,7 @@ export const HAIR_COLOR_PRESETS = [
 
 export interface RoleMeta {
   id: Role;
-  gujaratiTitle: string;
-  gujaratiScript: string;
-  englishSubtitle: string;
+  title: string;
   description: string;
   badgeColor: string;
 }
@@ -66,27 +64,21 @@ export interface RoleMeta {
 export const ROLE_META: Record<Role, RoleMeta> = {
   master: {
     id: "master",
-    gujaratiTitle: "Kula Pramukh",
-    gujaratiScript: "કુળ પ્રમુખ",
-    englishSubtitle: "Family Admin",
+    title: "Family Admin",
     description:
-      "Full stewardship: approves edits, manages member roles, sees and restores versions, and controls the Family Code.",
+      "Full control: approves edits, manages member roles, sees and restores versions, and controls the Family Code.",
     badgeColor: "#D4942A"
   },
   editor: {
     id: "editor",
-    gujaratiTitle: "Vansha Lekhak",
-    gujaratiScript: "વંશ લેખક",
-    englishSubtitle: "Editor",
+    title: "Editor",
     description:
       "Can add and link family members & sub-trees directly or submit proposals when Admin approval mode is enabled.",
     badgeColor: "#1F6E6C"
   },
   member: {
     id: "member",
-    gujaratiTitle: "Sadasya",
-    gujaratiScript: "સદસ્ય",
-    englishSubtitle: "Member · Read-Only",
+    title: "Member",
     description:
       "Explore the 3D Banyan Grove, claim and customize your personal profile & character, and submit suggestions for approval.",
     badgeColor: "#9E2A2B"

@@ -69,7 +69,7 @@ export function SettingsModal({
           <div className="flex items-center gap-2">
             <Settings className="w-5 h-5 text-[#F0B94B]" />
             <h3 className="font-heritage text-base font-bold text-[#FAF3E6]">
-              Samaj Stewardship &amp; Roles
+              Family Settings &amp; Roles
             </h3>
           </div>
           <button
@@ -107,10 +107,10 @@ export function SettingsModal({
             <div>
               <div className="flex items-center gap-1.5 text-sm font-semibold text-[#FAF3E6]">
                 <Shield className="w-4 h-4 text-[#F0B94B]" />
-                Strict Kula Pramukh Approval Mode
+                Strict Family Admin Approval Mode
               </div>
               <p className="text-xs text-[#E6C687]/75 mt-1 leading-relaxed">
-                When enabled, even <strong>Vansha Lekhak (Editors)</strong> must submit edits and
+                When enabled, even <strong>Editors</strong> must submit edits and
                 new relative links through the Approval Queue before merging into the main tree.
               </p>
             </div>
@@ -189,8 +189,8 @@ export function SettingsModal({
             </div>
             {isMaster && (
               <p className="text-xs text-[#E6C687]/75 mb-2.5 leading-relaxed">
-                Everyone who signs up starts as a Sadasya (Member). You can give them more access here,
-                including making them another Kula Pramukh. If someone forgets their password, send them
+                Everyone who signs up starts as a Member. You can give them more access here,
+                including making them another Family Admin. If someone forgets their password, send them
                 a password link.
               </p>
             )}
@@ -278,7 +278,7 @@ export function SettingsModal({
                           >
                             {(["master", "editor", "member"] as Role[]).map((r) => (
                               <option key={r} value={r}>
-                                {ROLE_META[r].gujaratiTitle} ({ROLE_META[r].englishSubtitle})
+                                {ROLE_META[r].title}
                               </option>
                             ))}
                           </select>

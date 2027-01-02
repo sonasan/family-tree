@@ -156,7 +156,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
             </div>
           </div>
           <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#E6C687]/85 font-serif-editorial italic text-lg">
-            Interactive 3D Banyan Treehouse Village &amp; multiplayer family lineage with Kula Pramukh approvals,
+            Interactive 3D Banyan Treehouse Village &amp; multiplayer family lineage with Family Admin approvals,
             personal profiles, birthplaces (Gam), and full version control.
           </p>
           <div className="max-w-md mx-auto mt-3">
@@ -262,8 +262,8 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
 
                   {mode === "signup" && (
                     <p className="text-xs text-[#E6C687]/75 leading-relaxed">
-                      Ask a relative for your Family Code. New accounts are normal members, and a Kula
-                      Pramukh (Family Admin) can give you more access later.
+                      Ask a relative for your Family Code. New accounts are normal members, and a Family
+                      Admin can give you more access later.
                     </p>
                   )}
 
@@ -288,7 +288,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
 
                   {mode === "login" && (
                     <div className="text-xs text-[#E6C687]/75 space-y-1.5">
-                      <p>Forgot your password? Ask your Kula Pramukh for a password link.</p>
+                      <p>Forgot your password? Ask your Family Admin for a password link.</p>
                       <button
                         type="button"
                         onClick={() => switchMode("pin")}
@@ -416,7 +416,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                     disabled={loading}
                     className="w-full mt-2 rounded-xl bg-gradient-to-r from-[#C4811E] via-[#D4942A] to-[#B8731A] hover:from-[#D4942A] hover:to-[#E2A53B] text-[#1A1020] font-semibold py-3 px-5 flex items-center justify-center gap-2 shadow-lg transition disabled:opacity-50 cursor-pointer"
                   >
-                    {loading ? "Founding Chronicle..." : "Create Family Tree & Enter as Kula Pramukh"}
+                    {loading ? "Founding Chronicle..." : "Create Family Tree & Become Its Family Admin"}
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </form>
@@ -468,7 +468,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                 >
                   <div>
                     <div className="font-heritage text-xs font-semibold text-[#F0B94B]">
-                      Kula Pramukh · Family Admin
+                      Family Admin
                     </div>
                     <div className="text-[11px] text-[#E6C687]/80">
                       Harishbhai Patel
@@ -484,7 +484,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                 >
                   <div>
                     <div className="font-heritage text-xs font-semibold text-[#165250]">
-                      Vansha Lekhak · Editor
+                      Editor
                     </div>
                     <div className="text-[11px] text-[#5B3B24]">
                       Priya Patel
@@ -500,7 +500,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                 >
                   <div>
                     <div className="font-heritage text-xs font-semibold text-[#8C1F20]">
-                      Sadasya · Member (Read-Only + Suggestions)
+                      Member (Read-Only + Suggestions)
                     </div>
                     <div className="text-[11px] text-[#5B3B24]">
                       Aarav Patel
@@ -517,7 +517,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
               </div>
               <p className="leading-relaxed">
                 Open a private window and log in to <span className="font-mono text-[#FAF3E6]">SAMAJ-1947</span>{" "}
-                as <strong>Sadasya</strong> while staying logged in here as <strong>Kula Pramukh</strong> to
+                as <strong>Member</strong> while staying logged in here as <strong>Family Admin</strong> to
                 watch live presence, real-time approval proposals, and version snapshots sync instantaneously.
               </p>
             </div>

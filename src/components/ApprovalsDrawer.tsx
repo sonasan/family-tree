@@ -40,8 +40,8 @@ export function ApprovalsDrawer({
           </div>
           <p className="text-xs text-[#E6C687]/70 mt-0.5">
             {isMaster
-              ? "Review and ratify family suggestions as Kula Pramukh"
-              : "Track suggestions awaiting Kula Pramukh approval"}
+              ? "Review and approve family suggestions"
+              : "Track suggestions awaiting Family Admin approval"}
           </p>
         </div>
         <button
@@ -143,7 +143,7 @@ export function ApprovalsDrawer({
                     type="text"
                     value={notes[p.id] ?? ""}
                     onChange={(e) => setNotes((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                    placeholder="Optional Kula Pramukh review note..."
+                    placeholder="Optional Family Admin review note..."
                     className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#FAF3E6]"
                   />
                   <div className="grid grid-cols-2 gap-2">

@@ -522,7 +522,7 @@ export function createApp(options?: { storePath?: string }) {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
       if (user.role !== "master") {
-        throw new StoreError("Only Kula Pramukh (Family Admin) can make password links.", 403);
+        throw new StoreError("Only a Family Admin can make password links.", 403);
       }
       const { user: target, resetCode } = store.createResetCode(family, req.params.userId);
       res.status(201).json({ displayName: target.displayName, resetCode });
@@ -596,7 +596,7 @@ export function createApp(options?: { storePath?: string }) {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
       if (user.role !== "master") {
-        throw new StoreError("Only Kula Pramukh (Family Admin) can see the version history.", 403);
+        throw new StoreError("Only a Family Admin can see the version history.", 403);
       }
       res.json({ versions: family.versions });
     } catch (err) {

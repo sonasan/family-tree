@@ -461,7 +461,7 @@ export function App() {
                 setState(res.state);
                 showToast(
                   !res.applied
-                    ? "Photo change submitted to Kula Pramukh Approval Queue."
+                    ? "Photo change submitted to the Family Admin approval queue."
                     : picture
                       ? `Photo saved${versionNote(res.version)}.`
                       : `Photo removed${versionNote(res.version)}.`
@@ -482,7 +482,7 @@ export function App() {
                 showToast(
                   res.applied
                     ? "Treehouse claimed! You can now update your own details directly."
-                    : "Claim sent. A Kula Pramukh needs to approve it first."
+                    : "Claim sent. A Family Admin needs to approve it first."
                 );
               })
             }
@@ -498,7 +498,7 @@ export function App() {
                 showToast(
                   res.applied
                     ? `Saved changes${versionNote(res.version)}.`
-                    : "Edit submitted to Kula Pramukh Approval Queue."
+                    : "Edit submitted to the Family Admin approval queue."
                 );
               })
             }
@@ -510,7 +510,7 @@ export function App() {
                 showToast(
                   res.applied
                     ? `Treehouse removed${versionNote(res.version)}.`
-                    : "Removal proposal sent to Kula Pramukh."
+                    : "Removal proposal sent to the Family Admin."
                 );
               })
             }
@@ -525,7 +525,7 @@ export function App() {
                 showToast(
                   res.applied
                     ? `Relative linked${versionNote(res.version)}.`
-                    : "Relationship link submitted for Kula Pramukh approval."
+                    : "Relationship link submitted for Family Admin approval."
                 );
               })
             }
@@ -540,7 +540,7 @@ export function App() {
                 showToast(
                   res.applied
                     ? `Link removed${versionNote(res.version)}.`
-                    : "Link removal submitted for Kula Pramukh approval."
+                    : "Link removal submitted for Family Admin approval."
                 );
               })
             }
@@ -558,7 +558,7 @@ export function App() {
                 showToast(
                   res.applied
                     ? `Built treehouse for ${member.fullName}${versionNote(res.version)}.`
-                    : `Proposal to add ${member.fullName} sent to Kula Pramukh.`
+                    : `Proposal to add ${member.fullName} sent to the Family Admin.`
                 );
               })
             }
@@ -661,7 +661,7 @@ export function App() {
               showToast(
                 res.applied
                   ? `Planted ${payload.subTree.name} Banyan tree${versionNote(res.version)}!`
-                  : `Sub-tree proposal for ${payload.subTree.name} sent to Kula Pramukh.`
+                  : `Sub-tree proposal for ${payload.subTree.name} sent to the Family Admin.`
               );
             })
           }
@@ -708,7 +708,7 @@ export function App() {
               setState(res.state);
               showToast(
                 reqApproval
-                  ? "Strict Kula Pramukh approval enabled for Editors."
+                  ? "Strict Family Admin approval enabled for Editors."
                   : "Editors can now apply updates directly."
               );
             })

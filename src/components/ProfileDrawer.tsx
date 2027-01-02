@@ -153,7 +153,7 @@ export function ProfileDrawer({
   const handleUnlink = async (rel: MemberNode, relation: RelationType) => {
     const question = canLinkDirectly
       ? `Remove the link between ${member.fullName} and ${rel.fullName}? Both people stay in the tree.`
-      : `Ask the Kula Pramukh to remove the link between ${member.fullName} and ${rel.fullName}?`;
+      : `Ask the Family Admin to remove the link between ${member.fullName} and ${rel.fullName}?`;
     if (!window.confirm(question)) return;
     setBusy(true);
     try {
@@ -324,7 +324,7 @@ export function ProfileDrawer({
             </span>
           ) : claimPending ? (
             <span className="text-[11px] text-[#F5CE75]">
-              Your claim is waiting for a Kula Pramukh to approve it
+              Your claim is waiting for a Family Admin to approve it
             </span>
           ) : (
             <button
@@ -402,7 +402,7 @@ export function ProfileDrawer({
               onClick={() => {
                 const question = canEditDirectly
                   ? `Remove the photo of ${member.fullName}?`
-                  : `Ask the Kula Pramukh to remove the photo of ${member.fullName}?`;
+                  : `Ask the Family Admin to remove the photo of ${member.fullName}?`;
                 if (window.confirm(question)) void changePhoto(null);
               }}
               className="text-[#F6B4B5] hover:text-white cursor-pointer disabled:opacity-50"
@@ -611,7 +611,7 @@ export function ProfileDrawer({
                 ? "Updating 3D Character..."
                 : canEditDirectly
                   ? "Save 3D Character & Sync Grove"
-                  : "Submit Character Look for Kula Pramukh Approval"}
+                  : "Submit Character Look for Family Admin Approval"}
             </button>
           </div>
         )}
@@ -620,7 +620,7 @@ export function ProfileDrawer({
           <form onSubmit={handleSaveEdit} className="space-y-3">
             {!canEditDirectly && (
               <div className="rounded-lg bg-[#D4942A]/15 border border-[#D4942A]/45 px-3 py-2 text-xs text-[#F5CE75]">
-                Your edit will be submitted to the <strong>Kula Pramukh</strong> Approval Queue.
+                Your edit will be submitted to the <strong>Family Admin</strong> Approval Queue.
               </div>
             )}
             <Field label="Full Name *" value={fullName} onChange={setFullName} required />
@@ -712,7 +712,7 @@ export function ProfileDrawer({
                 ? "Saving..."
                 : canEditDirectly
                   ? "Save Profile & Record Version"
-                  : "Submit Edit for Kula Pramukh Approval"}
+                  : "Submit Edit for Family Admin Approval"}
             </button>
           </form>
         )}
@@ -721,7 +721,7 @@ export function ProfileDrawer({
           <form onSubmit={handleSubmitLink} className="space-y-3.5">
             {!canLinkDirectly && (
               <div className="rounded-lg bg-[#D4942A]/15 border border-[#D4942A]/45 px-3 py-2 text-xs text-[#F5CE75]">
-                This relationship link will be queued for <strong>Kula Pramukh</strong> approval.
+                This relationship link will be queued for <strong>Family Admin</strong> approval.
               </div>
             )}
 

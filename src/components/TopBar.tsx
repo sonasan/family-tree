@@ -212,7 +212,7 @@ export function TopBar({
           </button>
 
           <div className="hidden lg:block">
-            <RoleBadge role={currentUser.role} compact />
+            <RoleBadge role={currentUser.role} />
           </div>
 
           <button

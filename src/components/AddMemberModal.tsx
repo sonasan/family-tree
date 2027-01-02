@@ -88,7 +88,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5 max-h-[80vh] overflow-y-auto">
           {!canApplyDirectly && (
             <div className="rounded-lg bg-[#D4942A]/15 border border-[#D4942A]/40 px-3 py-2 text-xs text-[#F5CE75]">
-              This addition will be sent to the <strong>Kula Pramukh</strong> Approval Queue.
+              This addition will be sent to the <strong>Family Admin</strong> Approval Queue.
             </div>
           )}
 
