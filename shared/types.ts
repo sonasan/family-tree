@@ -138,6 +138,8 @@ export interface MemberNode {
   profession?: string;
   bio?: string;
   avatar?: CharacterAppearance;
+  /** Id of the profile photo, stored by the server as a file. Empty if it was removed. */
+  photo?: string;
   generation: number;
   avatarColor: string;
   parentIds: string[];
@@ -182,6 +184,7 @@ export interface UpdateMemberPayload {
       | "profession"
       | "bio"
       | "avatar"
+      | "photo"
       | "generation"
       | "avatarColor"
     >

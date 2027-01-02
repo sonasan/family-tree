@@ -1090,6 +1090,7 @@ export function computeMemberDiff(prev: MemberNode[], next: MemberNode[]): Versi
           profession: n.profession,
           bio: n.bio,
           avatar: n.avatar,
+          photo: n.photo || undefined,
           // generation is left out: it follows from the links, so adding one
           // ancestor would otherwise list the whole family as modified
           avatarColor: n.avatarColor,

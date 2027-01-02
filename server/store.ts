@@ -126,6 +126,32 @@ export class FamilyStore {
     return `${prefix}_${crypto.randomBytes(5).toString("hex")}`;
   }
 
+  /** Photos are files beside the store, so that versions only repeat a short id. */
+  private photoPath(family: FamilyTreeRecord, photoId: string): string {
+    return path.join(path.dirname(this.filePath), "photos", family.code, `${photoId}.jpg`);
+  }
+
+  savePhoto(family: FamilyTreeRecord, image: unknown): string {
+    const isJpeg =
+      Buffer.isBuffer(image) && image.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+    if (!isJpeg) {
+      throw new StoreError("Profile photos must be JPEG pictures.", 400);
+    }
+    const photoId = crypto.randomBytes(16).toString("hex");
+    const file = this.photoPath(family, photoId);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, image);
+    return photoId;
+  }
+
+  readPhoto(family: FamilyTreeRecord, photoId: string): Buffer {
+    const file = /^[a-f0-9]{32}$/.test(photoId) ? this.photoPath(family, photoId) : undefined;
+    if (!file || !fs.existsSync(file)) {
+      throw new StoreError("Photo not found.", 404);
+    }
+    return fs.readFileSync(file);
+  }
+
   getFamilyRecord(rawCode: string): FamilyTreeRecord {
     const code = normalizeFamilyCode(rawCode);
     const fam = this.data.families[code];
