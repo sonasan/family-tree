@@ -143,22 +143,11 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-3 mb-3">
             <MandalaCrest className="w-12 h-12" />
-            <div className="text-left">
-              <div className="flex items-baseline gap-2.5">
-                <h1 className="font-heritage text-3xl sm:text-4xl font-bold tracking-wider text-[#FAF3E6]">
-                  FAMILY TREE
-                </h1>
-              </div>
-              <p className="text-xs uppercase tracking-[0.28em] text-[#E6C687]/80">
-                Your family's story, together
-              </p>
-            </div>
+            <h1 className="font-heritage text-3xl sm:text-4xl font-bold tracking-wider text-[#FAF3E6]">
+              FAMILY TREE
+            </h1>
           </div>
-          <p className="max-w-2xl mx-auto text-sm sm:text-base text-[#E6C687]/85 font-serif-editorial italic text-lg">
-            Build your family tree together in 2D or 3D, with Family Admin approvals,
-            personal profiles, birthplaces, and a full history of changes.
-          </p>
-          <div className="max-w-md mx-auto mt-3">
+          <div className="max-w-md mx-auto">
             <ToranDivider />
           </div>
         </div>
@@ -424,7 +413,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
           </div>
 
           {/* Right: Sample Heritage Tree Quick-Login & Cultural Guide */}
-          <div className={mode === "reset" ? "hidden" : "lg:col-span-5 space-y-4"}>
+          <div className={mode === "reset" ? "hidden" : "lg:col-span-5"}>
             <div className="parchment-card rounded-2xl p-5">
               <div className="flex items-center justify-between mb-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#9E2A2B]">
@@ -508,17 +497,6 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                   <Users className="w-4 h-4 text-[#8C1F20]" />
                 </button>
               </div>
-            </div>
-
-            <div className="rounded-2xl bg-[#1F1426]/80 border border-[#D4942A]/25 p-4 text-xs text-[#E6C687]/80 space-y-1.5">
-              <div className="font-heritage text-[#F0B94B] text-xs uppercase tracking-wider">
-                Multiplayer Tip
-              </div>
-              <p className="leading-relaxed">
-                Open a private window and log in to <span className="font-mono text-[#FAF3E6]">SAMAJ-1947</span>{" "}
-                as <strong>Member</strong> while staying logged in here as <strong>Family Admin</strong> to
-                watch live presence, real-time approval proposals, and version snapshots sync instantaneously.
-              </p>
             </div>
           </div>
         </div>
