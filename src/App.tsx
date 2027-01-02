@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Network, Plus, Trees } from "lucide-react";
 import { computeTreeLayout } from "../shared/genealogy.js";
 import type {
@@ -24,11 +24,7 @@ import { TopBar } from "./components/TopBar.js";
 import { TreeView2D } from "./components/TreeView2D.js";
 import { toProfilePhoto } from "./photo.js";
 import { VersionsDrawer } from "./components/VersionsDrawer.js";
-
-// Three.js is large, so it only loads when someone opens the 3D village.
-const TreeView3D = lazy(() =>
-  import("./components/TreeView3D.js").then((m) => ({ default: m.TreeView3D }))
-);
+import { Village3D, initialView } from "./components/Village3D.js";
 
 /** Written on every login and logout so that other open tabs notice. */
 const LOGIN_CHANGED_KEY = "samaj_login_changed";
@@ -53,7 +49,7 @@ export function App() {
     readResetLink(window.location.hash)
   );
   const [state, setState] = useState<PublicFamilyState | null>(null);
-  const [view, setView] = useState<"2d" | "3d">("2d");
+  const [view, setView] = useState<"2d" | "3d">(initialView);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [linkRequest, setLinkRequest] = useState<{ relation: RelationType } | null>(null);
   const [focusedSubTreeId, setFocusedSubTreeId] = useState<string | "all">("all");
@@ -408,30 +404,23 @@ export function App() {
             }}
           />
         ) : (
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-sm text-[#E6C687]">
-                Opening the 3D village…
-              </div>
-            }
-          >
-            <TreeView3D
-              layout={layout}
-              selectedMemberId={selectedMemberId}
-              focusedSubTreeId={focusedSubTreeId}
-              claimedMemberId={currentUser.claimedMemberId}
-              highlightedIds={highlightedSet}
-              matchingIds={matchingIds}
-              onSelectMember={(id) => {
-                setActiveDrawer("none");
-                setSelectedMemberId(id);
-              }}
-              onFocusSubTree={(stId) => {
-                setSelectedMemberId(null);
-                setFocusedSubTreeId(stId);
-              }}
-            />
-          </Suspense>
+          <Village3D
+            layout={layout}
+            selectedMemberId={selectedMemberId}
+            focusedSubTreeId={focusedSubTreeId}
+            claimedMemberId={currentUser.claimedMemberId}
+            highlightedIds={highlightedSet}
+            matchingIds={matchingIds}
+            onSelectMember={(id) => {
+              setActiveDrawer("none");
+              setSelectedMemberId(id);
+            }}
+            onFocusSubTree={(stId) => {
+              setSelectedMemberId(null);
+              setFocusedSubTreeId(stId);
+            }}
+            onBackTo2D={() => setView("2d")}
+          />
         )}
 
         {highlightedPathIds.length > 0 && (
