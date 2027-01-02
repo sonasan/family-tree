@@ -851,6 +851,39 @@ export class FamilyStore {
     }
   }
 
+  /**
+   * Deletes someone's account and ends their logins. The person in the tree stays, without a claim,
+   * and so do the changes they made or suggested.
+   */
+  removeUser(family: FamilyTreeRecord, master: FamilyUser, targetUserId: string): FamilyUser {
+    if (master.role !== "master") {
+      throw new StoreError("Only Kula Pramukh (Family Admin) can remove accounts.", 403);
+    }
+    const target = family.users.find((u) => u.id === targetUserId);
+    if (!target) {
+      throw new StoreError("User not found.", 404);
+    }
+    // This also means that a family always keeps an admin.
+    if (target.id === master.id) {
+      throw new StoreError("You cannot remove your own account. Ask another Kula Pramukh.", 400);
+    }
+    family.users = family.users.filter((u) => u !== target);
+    delete family.credentials[target.id];
+    this.endSessions(family, target.id);
+    family.proposals = family.proposals.filter(
+      (p) =>
+        !(
+          p.status === "pending" &&
+          p.action.type === "claim_profile" &&
+          p.submittedByUserId === target.id
+        )
+    );
+    this.markClaimedMembers(family);
+    this.dropUnusedMasterPin(family);
+    this.persist();
+    return target;
+  }
+
   updateUserRole(
     family: FamilyTreeRecord,
     master: FamilyUser,

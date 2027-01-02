@@ -274,6 +274,13 @@ export const api = {
     );
   },
 
+  removeUser(code: string, userId: string) {
+    return request<{ displayName: string; state: PublicFamilyState }>(
+      `/api/families/${encodeURIComponent(code)}/users/${encodeURIComponent(userId)}`,
+      { method: "DELETE" }
+    );
+  },
+
   approveProposal(code: string, proposalId: string, reviewNote?: string) {
     return request<{
       proposal: ApprovalProposal;

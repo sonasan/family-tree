@@ -506,6 +506,18 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
+  app.delete("/api/families/:code/users/:userId", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const removed = store.removeUser(family, user, req.params.userId);
+      sse.closeUser(family.code, removed.id);
+      broadcastState(family.code, "tree_updated");
+      res.json({ displayName: removed.displayName, state: stateFor(family, user) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.post("/api/families/:code/users/:userId/reset-link", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);

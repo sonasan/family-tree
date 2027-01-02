@@ -723,6 +723,13 @@ export function App() {
               showToast(`Updated role for ${res.updatedUser.displayName}.`);
             })
           }
+          onRemoveUser={(userId) =>
+            runAction(async () => {
+              const res = await api.removeUser(session.familyCode, userId);
+              setState(res.state);
+              showToast(`Removed the account of ${res.displayName}.`);
+            })
+          }
           onCreateResetLink={async (userId) => {
             let link: string | null = null;
             await runAction(async () => {

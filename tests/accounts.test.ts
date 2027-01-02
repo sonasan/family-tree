@@ -113,6 +113,76 @@ describe("accounts and logging in", () => {
     });
   });
 
+  describe("removing an account", () => {
+    const remove = (cookie: string, userId: string) =>
+      request(app()).delete(`/api/families/${CODE}/users/${userId}`).set("Cookie", cookie);
+    const family = () => bundle.store.getFamilyRecord(CODE);
+
+    it("is only for admins, and not for their own account", async () => {
+      const asha = await signUp(app(), CODE, "Asha Patel");
+      const ravi = await signUp(app(), CODE, "Ravi Patel");
+      const raviId = ravi.body.session.user.id;
+      expect((await remove(cookieOf(asha), raviId)).status).toBe(403);
+      await setRole(master, asha.body.session.user.id, "editor");
+      expect((await remove(cookieOf(asha), raviId)).status).toBe(403);
+      expect((await remove(master, founderId)).status).toBe(400);
+      expect((await remove(master, "usr_nobody")).status).toBe(404);
+      expect(family().users).toHaveLength(3);
+    });
+
+    it("ends logins, password links and claims, but keeps the person and their changes", async () => {
+      const asha = await signUp(app(), CODE, "Asha Patel");
+      const ashaId = asha.body.session.user.id;
+      const added = await request(app())
+        .post(`/api/families/${CODE}/members`)
+        .set("Cookie", master)
+        .send({ member: { fullName: "Asha Patel" } });
+      const memberId = added.body.createdMemberId;
+      const claim = (cookie: string) =>
+        request(app()).post(`/api/families/${CODE}/members/${memberId}/claim`).set("Cookie", cookie);
+      const asked = await claim(cookieOf(asha));
+      await request(app())
+        .post(`/api/families/${CODE}/proposals/${asked.body.proposal.id}/approve`)
+        .set("Cookie", master);
+      await request(app())
+        .patch(`/api/families/${CODE}/members/${memberId}`)
+        .set("Cookie", cookieOf(asha))
+        .send({ patch: { currentCity: "Surat" } });
+      const { resetCode } = (await makeLink(master, ashaId)).body;
+
+      const removed = await remove(master, ashaId);
+      expect(removed.status).toBe(200);
+      expect(removed.body.state.users.map((u: any) => u.id)).toEqual([founderId]);
+      expect(await whoAmI(cookieOf(asha))).toBeNull();
+      expect((await logIn(app(), CODE, "Asha Patel", PASSWORD)).status).toBe(403);
+      expect((await useLink(resetCode, "my-new-password")).status).toBe(403);
+      const person = family().members.find((m) => m.id === memberId)!;
+      expect(person).toMatchObject({ fullName: "Asha Patel", currentCity: "Surat" });
+      expect(person.claimedByUserId).toBeUndefined();
+
+      // Signing up again starts from nothing.
+      const again = await signUp(app(), CODE, "Asha Patel");
+      expect(again.body.session.user.role).toBe("member");
+      expect(again.body.session.user.claimedMemberId).toBeUndefined();
+    });
+
+    it("drops a claim that was still waiting", async () => {
+      const asha = await signUp(app(), CODE, "Asha Patel");
+      const member = (
+        await request(app())
+          .post(`/api/families/${CODE}/members`)
+          .set("Cookie", master)
+          .send({ member: { fullName: "Asha Patel" } })
+      ).body.createdMemberId;
+      await request(app())
+        .post(`/api/families/${CODE}/members/${member}/claim`)
+        .set("Cookie", cookieOf(asha));
+      expect(family().proposals).toHaveLength(1);
+      await remove(master, asha.body.session.user.id);
+      expect(family().proposals).toHaveLength(0);
+    });
+  });
+
   describe("sessions", () => {
     it("keeps the token in a cookie that scripts cannot read, and nowhere else", async () => {
       const res = await logIn(app(), CODE, FOUNDER, PASSWORD);

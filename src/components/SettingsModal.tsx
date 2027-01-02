@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, Copy, KeyRound, Settings, Shield, X } from "lucide-react";
+import { Check, Copy, KeyRound, Settings, Shield, UserMinus, X } from "lucide-react";
 import { MIN_PASSWORD_LENGTH, ROLE_META, type FamilyUser, type PublicFamilyState, type Role } from "../../shared/types.js";
 import { RoleBadge } from "./HeritageOrnaments.js";
 
@@ -9,6 +9,7 @@ interface SettingsModalProps {
   onClose: () => void;
   onToggleEditorApproval: (requireApproval: boolean) => Promise<void>;
   onChangeUserRole: (userId: string, role: Role) => Promise<void>;
+  onRemoveUser: (userId: string) => Promise<void>;
   /** Gives back the link, or null if it could not be made. */
   onCreateResetLink: (userId: string) => Promise<string | null>;
   /** Gives back whether the password was changed. */
@@ -24,6 +25,7 @@ export function SettingsModal({
   onClose,
   onToggleEditorApproval,
   onChangeUserRole,
+  onRemoveUser,
   onCreateResetLink,
   onChangePassword
 }: SettingsModalProps) {
@@ -251,6 +253,27 @@ export function SettingsModal({
                             </option>
                           ))}
                         </select>
+                        {u.id !== currentUser.id && (
+                          <button
+                            type="button"
+                            aria-label={`Remove the account of ${u.displayName}`}
+                            disabled={busy}
+                            onClick={async () => {
+                              const question = `Remove the account of ${u.displayName}? They are logged out and lose access. Their person in the tree and the changes they made stay. Anyone who has the Family Code can still sign up again as a new member.`;
+                              if (!window.confirm(question)) return;
+                              setBusy(true);
+                              try {
+                                await onRemoveUser(u.id);
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="rounded-lg border border-[#9E2A2B]/70 hover:bg-[#9E2A2B]/30 px-2.5 py-1.5 text-xs text-[#F6B4B5] flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                          >
+                            <UserMinus className="w-3.5 h-3.5" />
+                            Remove Account
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

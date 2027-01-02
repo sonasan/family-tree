@@ -59,6 +59,7 @@ These logins are public, so do not keep real family details in the demo families
 
 - **Signing up:** Anyone with the Family Code can create an account. Every new account is a normal member (Sadasya); only the person who creates a family starts as its Kula Pramukh.
 - **Roles:** Only a Kula Pramukh can change them, under Settings, and can make others Kula Pramukh too.
+- **Removing an account:** A Kula Pramukh can do this under Settings. The person is logged out at once, while their place in the tree and their past changes stay. Anyone who has the Family Code can still sign up again as a new member.
 - **Forgotten passwords:** A Kula Pramukh makes a one-time password link under Settings and sends it to the person. It lasts 3 days.
 - **If the only Kula Pramukh is locked out:** Stop the app and run `npm run reset-link -- PATEL-2026 "Kush Patel" https://your-site.example` on the server, then start it again and open the link.
 - **Families from before passwords:** Each existing Kula Pramukh chooses "Set a password with your Admin PIN" on the login page once. Everyone else needs a password link from them. Editor PINs are gone.
