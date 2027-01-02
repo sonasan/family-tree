@@ -70,7 +70,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     gujaratiScript: "કુળ પ્રમુખ",
     englishSubtitle: "Family Admin",
     description:
-      "Full stewardship: approves edits, manages member roles, restores versions, and controls the Family Code.",
+      "Full stewardship: approves edits, manages member roles, sees and restores versions, and controls the Family Code.",
     badgeColor: "#D4942A"
   },
   editor: {
@@ -313,6 +313,7 @@ export interface PublicFamilyState {
   members: MemberNode[];
   users: PublicUser[];
   proposals: ApprovalProposal[];
+  /** Empty unless the person looking is an admin. */
   versions: TreeVersion[];
   presence: PresenceUser[];
 }

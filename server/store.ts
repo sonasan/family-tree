@@ -231,7 +231,8 @@ export class FamilyStore {
     return ensureSubTreesMigrated(fam);
   }
 
-  toPublicState(fam: FamilyTreeRecord, presence: PresenceUser[] = []): PublicFamilyState {
+  /** What someone with this role may see of the family. */
+  toPublicState(fam: FamilyTreeRecord, role: Role, presence: PresenceUser[] = []): PublicFamilyState {
     ensureSubTreesMigrated(fam);
     return {
       code: fam.code,
@@ -246,7 +247,7 @@ export class FamilyStore {
       members: fam.members,
       users: fam.users.map((u) => ({ ...u, hasPassword: this.hasPassword(fam, u.id) })),
       proposals: fam.proposals,
-      versions: fam.versions,
+      versions: role === "master" ? fam.versions : [],
       presence
     };
   }

@@ -3,7 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
-import { randomMedallionColor, type ProposalAction, type RelationType, type Role } from "../shared/types.js";
+import {
+  randomMedallionColor,
+  type FamilyTreeRecord,
+  type FamilyUser,
+  type ProposalAction,
+  type RelationType,
+  type Role,
+  type TreeVersion
+} from "../shared/types.js";
 import { SseHub } from "./sse.js";
 import { FamilyStore, SESSION_DAYS, StoreError, type NewSession } from "./store.js";
 
@@ -32,10 +40,33 @@ export function createApp(options?: { storePath?: string }) {
   app.use(cors());
   app.use(express.json({ limit: "2mb" }));
 
+  const stateFor = (family: FamilyTreeRecord, user: FamilyUser) =>
+    store.toPublicState(family, user.role, sse.getPresence(family.code));
+
+  /** Only admins get the version history, so the two groups are sent different copies. */
   const broadcastState = (familyCode: string, event: string) => {
     const family = store.getFamilyRecord(familyCode);
-    const state = store.toPublicState(family, sse.getPresence(family.code));
-    sse.broadcast(family.code, event, state);
+    const presence = sse.getPresence(family.code);
+    // Roles can change while someone is connected, so they are looked up each time.
+    const admins = new Set(family.users.filter((u) => u.role === "master").map((u) => u.id));
+    sse.broadcast(family.code, event, store.toPublicState(family, "master", presence), (id) => admins.has(id));
+    sse.broadcast(family.code, event, store.toPublicState(family, "member", presence), (id) => !admins.has(id));
+  };
+
+  /** Answers a change that was either made (200 or 201) or sent for approval (202). */
+  const sendChange = (
+    res: Response,
+    family: FamilyTreeRecord,
+    user: FamilyUser,
+    result: { applied: boolean; version?: TreeVersion },
+    appliedStatus = 200
+  ) => {
+    const { version, ...rest } = result;
+    res.status(result.applied ? appliedStatus : 202).json({
+      ...rest,
+      version: user.role === "master" ? version : undefined,
+      state: stateFor(family, user)
+    });
   };
 
   const sendSession = (req: Request, res: Response, { token, family, user }: NewSession, status = 200) => {
@@ -45,7 +76,7 @@ export function createApp(options?: { storePath?: string }) {
     });
     res.status(status).json({
       session: { familyCode: family.code, user },
-      state: store.toPublicState(family, sse.getPresence(family.code))
+      state: stateFor(family, user)
     });
   };
 
@@ -106,7 +137,7 @@ export function createApp(options?: { storePath?: string }) {
       const { family, user } = store.authenticate(extractToken(req));
       res.json({
         session: { familyCode: family.code, user },
-        state: store.toPublicState(family, sse.getPresence(family.code))
+        state: stateFor(family, user)
       });
     } catch (err) {
       if (err instanceof StoreError && err.status === 401) {
@@ -151,7 +182,7 @@ export function createApp(options?: { storePath?: string }) {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
       res.json({
         user,
-        state: store.toPublicState(family, sse.getPresence(family.code))
+        state: stateFor(family, user)
       });
     } catch (err) {
       next(err);
@@ -163,7 +194,7 @@ export function createApp(options?: { storePath?: string }) {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
       store.updateSettings(family, user, req.body);
       broadcastState(family.code, "tree_updated");
-      res.json({ state: store.toPublicState(family, sse.getPresence(family.code)) });
+      res.json({ state: stateFor(family, user) });
     } catch (err) {
       next(err);
     }
@@ -218,10 +249,7 @@ export function createApp(options?: { storePath?: string }) {
 
       const result = store.executeOrPropose(family, user, action, summary, Boolean(forceProposal));
       broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
-      res.status(result.applied ? 201 : 202).json({
-        ...result,
-        state: store.toPublicState(family, sse.getPresence(family.code))
-      });
+      sendChange(res, family, user, result, 201);
     } catch (err) {
       next(err);
     }
@@ -273,10 +301,7 @@ export function createApp(options?: { storePath?: string }) {
 
       const result = store.executeOrPropose(family, user, action, summary, Boolean(forceProposal));
       broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
-      res.status(result.applied ? 201 : 202).json({
-        ...result,
-        state: store.toPublicState(family, sse.getPresence(family.code))
-      });
+      sendChange(res, family, user, result, 201);
     } catch (err) {
       next(err);
     }
@@ -303,10 +328,7 @@ export function createApp(options?: { storePath?: string }) {
 
       const result = store.executeOrPropose(family, user, action, summary, Boolean(forceProposal));
       broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
-      res.status(result.applied ? 200 : 202).json({
-        ...result,
-        state: store.toPublicState(family, sse.getPresence(family.code))
-      });
+      sendChange(res, family, user, result);
     } catch (err) {
       next(err);
     }
@@ -326,10 +348,7 @@ export function createApp(options?: { storePath?: string }) {
     const verb = remove ? "Remove photo" : target.photo ? "Change photo" : "Add photo";
     const result = store.executeOrPropose(family, user, action, `${verb} of ${target.fullName}`);
     broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
-    res.status(result.applied ? 200 : 202).json({
-      ...result,
-      state: store.toPublicState(family, sse.getPresence(family.code))
-    });
+    sendChange(res, family, user, result);
   };
 
   app.put(
@@ -380,10 +399,7 @@ export function createApp(options?: { storePath?: string }) {
       };
       const result = store.executeOrPropose(family, user, action, `Remove ${target.fullName} from tree`);
       broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
-      res.status(result.applied ? 200 : 202).json({
-        ...result,
-        state: store.toPublicState(family, sse.getPresence(family.code))
-      });
+      sendChange(res, family, user, result);
     } catch (err) {
       next(err);
     }
@@ -414,10 +430,7 @@ export function createApp(options?: { storePath?: string }) {
       const summary = `Link ${source.fullName} as ${relationType} of ${target.fullName}`;
       const result = store.executeOrPropose(family, user, action, summary, Boolean(forceProposal));
       broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
-      res.status(result.applied ? 200 : 202).json({
-        ...result,
-        state: store.toPublicState(family, sse.getPresence(family.code))
-      });
+      sendChange(res, family, user, result);
     } catch (err) {
       next(err);
     }
@@ -444,10 +457,7 @@ export function createApp(options?: { storePath?: string }) {
       const summary = `Unlink ${relationType} relation between ${source.fullName} and ${target.fullName}`;
       const result = store.executeOrPropose(family, user, action, summary);
       broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
-      res.status(result.applied ? 200 : 202).json({
-        ...result,
-        state: store.toPublicState(family, sse.getPresence(family.code))
-      });
+      sendChange(res, family, user, result);
     } catch (err) {
       next(err);
     }
@@ -458,10 +468,7 @@ export function createApp(options?: { storePath?: string }) {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
       const result = store.claimProfile(family, user, req.params.memberId);
       broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
-      res.status(result.applied ? 200 : 202).json({
-        ...result,
-        state: store.toPublicState(family, sse.getPresence(family.code))
-      });
+      sendChange(res, family, user, result);
     } catch (err) {
       next(err);
     }
@@ -474,7 +481,7 @@ export function createApp(options?: { storePath?: string }) {
       broadcastState(family.code, "tree_updated");
       res.json({
         user: holder,
-        state: store.toPublicState(family, sse.getPresence(family.code))
+        state: stateFor(family, user)
       });
     } catch (err) {
       next(err);
@@ -492,7 +499,7 @@ export function createApp(options?: { storePath?: string }) {
       broadcastState(family.code, "tree_updated");
       res.json({
         updatedUser: updated,
-        state: store.toPublicState(family, sse.getPresence(family.code))
+        state: stateFor(family, user)
       });
     } catch (err) {
       next(err);
@@ -527,7 +534,7 @@ export function createApp(options?: { storePath?: string }) {
       broadcastState(family.code, "proposal_updated");
       res.status(202).json({
         ...result,
-        state: store.toPublicState(family, sse.getPresence(family.code))
+        state: stateFor(family, user)
       });
     } catch (err) {
       next(err);
@@ -547,7 +554,7 @@ export function createApp(options?: { storePath?: string }) {
       res.json({
         proposal,
         version,
-        state: store.toPublicState(family, sse.getPresence(family.code))
+        state: stateFor(family, user)
       });
     } catch (err) {
       next(err);
@@ -566,7 +573,7 @@ export function createApp(options?: { storePath?: string }) {
       broadcastState(family.code, "proposal_updated");
       res.json({
         proposal,
-        state: store.toPublicState(family, sse.getPresence(family.code))
+        state: stateFor(family, user)
       });
     } catch (err) {
       next(err);
@@ -575,7 +582,10 @@ export function createApp(options?: { storePath?: string }) {
 
   app.get("/api/families/:code/versions", (req, res, next) => {
     try {
-      const { family } = store.authenticate(extractToken(req), req.params.code);
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      if (user.role !== "master") {
+        throw new StoreError("Only Kula Pramukh (Family Admin) can see the version history.", 403);
+      }
       res.json({ versions: family.versions });
     } catch (err) {
       next(err);
@@ -589,7 +599,7 @@ export function createApp(options?: { storePath?: string }) {
       broadcastState(family.code, "version_updated");
       res.json({
         version,
-        state: store.toPublicState(family, sse.getPresence(family.code))
+        state: stateFor(family, user)
       });
     } catch (err) {
       next(err);

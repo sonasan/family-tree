@@ -304,6 +304,58 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(restored.body.state.subTrees).toHaveLength(1);
   });
 
+  it("shows the version history only to admins", async () => {
+    const { app, store, sse } = appBundle;
+    const url = `/api/families/${DEMO_FAMILY_CODE}`;
+    const seenBy = async (name: string) => {
+      const login = await logIn(app, DEMO_FAMILY_CODE, name);
+      const cookie = cookieOf(login);
+      const state = await request(app).get(url).set("Cookie", cookie);
+      const list = await request(app).get(`${url}/versions`).set("Cookie", cookie);
+      return [login.body.state.versions.length, state.body.state.versions.length, list.status];
+    };
+    expect(await seenBy("Harishbhai Patel")).toEqual([2, 2, 200]);
+    expect(await seenBy("Priya Patel")).toEqual([0, 0, 403]);
+    expect(await seenBy("Aarav Patel")).toEqual([0, 0, 403]);
+
+    // Live updates follow the role someone has now, not the one they connected with.
+    const sent: Record<string, string[]> = {};
+    for (const user of store.getFamilyRecord(DEMO_FAMILY_CODE).users) {
+      sent[user.id] = [];
+      const res = { write: (text: string) => sent[user.id].push(text), end() {} };
+      sse.addClient({
+        id: user.id,
+        familyCode: DEMO_FAMILY_CODE,
+        userId: user.id,
+        displayName: user.displayName,
+        role: user.role,
+        activeView: "2d",
+        res: res as never
+      });
+    }
+    const versionsSentTo = (userId: string) => {
+      const updates = sent[userId].filter((text) => text.startsWith("event: tree_updated"));
+      return JSON.parse(updates.at(-1)!.split("data: ")[1]).versions.length;
+    };
+    const editor = cookieOf(await logIn(app, DEMO_FAMILY_CODE, "Priya Patel"));
+    const edited = await request(app)
+      .patch(`${url}/members/m_devang`)
+      .set("Cookie", editor)
+      .send({ patch: { currentCity: "New York" } });
+    expect(edited.status).toBe(200);
+    expect(edited.body.version).toBeUndefined();
+    expect(edited.body.state.versions).toEqual([]);
+    expect(versionsSentTo("u_seed_master")).toBe(3);
+    expect(versionsSentTo("u_seed_member")).toBe(0);
+
+    const master = cookieOf(await logIn(app, DEMO_FAMILY_CODE, "Harishbhai Patel"));
+    await request(app)
+      .patch(`${url}/users/u_seed_member/role`)
+      .set("Cookie", master)
+      .send({ role: "master" });
+    expect(versionsSentTo("u_seed_member")).toBe(3);
+  });
+
   it("rejects a link that would make someone their own ancestor", async () => {
     const { app } = appBundle;
     const login = await logIn(app, DEMO_FAMILY_CODE, "Harishbhai Patel");

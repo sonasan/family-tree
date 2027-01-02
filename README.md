@@ -23,7 +23,7 @@ An all-3D interactive **Gujarati Banyan Treehouse Village (*Vata Vriksha*)** mul
   - **Sadasya** (`સદસ્ય` · *Member · Read-Only*): Explore 2D & 3D views, claim their own personal profile (a Kula Pramukh approves the claim and can take it back) and then update it directly, and submit relative additions/edits for Kula Pramukh approval.
 - **Real-Time Multiplayer & Version Control:**
   - Live updates and active viewer/editor presence across browser tabs via **Server-Sent Events (SSE)**.
-  - Every direct or approved mutation creates an immutable version snapshot (`v1`, `v2`, ...) with author, timestamp, summary, diff pills (`+Added`, `~Modified`, `-Removed`), and safe non-destructive rollback.
+  - Every direct or approved mutation creates an immutable version snapshot (`v1`, `v2`, ...) with author, timestamp, summary, diff pills (`+Added`, `~Modified`, `-Removed`), and safe non-destructive rollback. Only a Kula Pramukh can see this history.
 - **Accounts & Create New Tree:**
   - Sign up with your **Family Code**, name and a password, or create your own private family tree and become its first Kula Pramukh. See [Accounts](#accounts).
 

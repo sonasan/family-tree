@@ -1,22 +1,19 @@
 import React, { useState } from "react";
 import { History, RotateCcw, X } from "lucide-react";
-import type { FamilyUser, TreeVersion } from "../../shared/types.js";
+import type { TreeVersion } from "../../shared/types.js";
 
 interface VersionsDrawerProps {
   versions: TreeVersion[];
-  currentUser: FamilyUser;
   onClose: () => void;
   onRestore: (versionId: string) => Promise<void>;
 }
 
 export function VersionsDrawer({
   versions,
-  currentUser,
   onClose,
   onRestore
 }: VersionsDrawerProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
-  const isMaster = currentUser.role === "master";
   const ordered = [...versions].sort((a, b) => b.versionNumber - a.versionNumber);
   const latestNum = ordered[0]?.versionNumber ?? 1;
 
@@ -115,7 +112,7 @@ export function VersionsDrawer({
                 </div>
               )}
 
-              {!isLatest && isMaster && (
+              {!isLatest && (
                 <div className="pt-2 border-t border-[#D4942A]/20">
                   <button
                     type="button"

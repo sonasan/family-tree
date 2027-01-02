@@ -177,15 +177,17 @@ export function TopBar({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenVersions}
-            className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#E6C687] flex items-center gap-1.5 transition cursor-pointer"
-            title="Version Control & Rollback"
-          >
-            <History className="w-3.5 h-3.5 text-[#F0B94B]" />
-            <span className="font-mono text-[11px] text-[#F5CE75]">v{latestVersion}</span>
-          </button>
+          {currentUser.role === "master" && (
+            <button
+              type="button"
+              onClick={onOpenVersions}
+              className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#E6C687] flex items-center gap-1.5 transition cursor-pointer"
+              title="Version Control & Rollback"
+            >
+              <History className="w-3.5 h-3.5 text-[#F0B94B]" />
+              <span className="font-mono text-[11px] text-[#F5CE75]">v{latestVersion}</span>
+            </button>
+          )}
 
           <button
             type="button"
