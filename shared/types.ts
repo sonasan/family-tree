@@ -233,11 +233,17 @@ export type ProposalAction =
   | { type: "unlink_relation"; payload: RelationPayload }
   | { type: "create_subtree"; payload: CreateSubTreePayload };
 
+/** Someone saying "this person is me". It changes who may edit a profile, not the tree itself. */
+export interface ClaimAction {
+  type: "claim_profile";
+  payload: { memberId: string };
+}
+
 export interface ApprovalProposal {
   id: string;
   status: "pending" | "approved" | "rejected";
   summary: string;
-  action: ProposalAction;
+  action: ProposalAction | ClaimAction;
   submittedByUserId: string;
   submittedByName: string;
   submittedAt: string;

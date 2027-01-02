@@ -163,24 +163,86 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(approveSubTree.body.state.subTrees).toHaveLength(5);
   });
 
-  it("allows Sadasya to claim and directly update their own personal profile", async () => {
-    const { app } = appBundle;
+  describe("claiming a profile", () => {
+    const url = `/api/families/${DEMO_FAMILY_CODE}`;
+    const post = (cookie: string, path: string, body = {}) =>
+      request(appBundle.app).post(`${url}${path}`).set("Cookie", cookie).send(body);
+    const claim = (cookie: string, memberId: string) => post(cookie, `/members/${memberId}/claim`);
+    const edit = (cookie: string, memberId: string, patch: object = { currentCity: "Princeton" }) =>
+      request(appBundle.app).patch(`${url}/members/${memberId}`).set("Cookie", cookie).send({ patch });
+    const family = () => appBundle.store.getFamilyRecord(DEMO_FAMILY_CODE);
+    const holderOf = (memberId: string) =>
+      family().members.find((m) => m.id === memberId)!.claimedByUserId;
+    let master: string;
+    let aarav: string;
 
-    const memberRes = await logIn(app, DEMO_FAMILY_CODE, "Aarav Patel");
-    const cookie = cookieOf(memberRes);
+    beforeEach(async () => {
+      master = cookieOf(await logIn(appBundle.app, DEMO_FAMILY_CODE, "Harishbhai Patel"));
+      aarav = cookieOf(await logIn(appBundle.app, DEMO_FAMILY_CODE, "Aarav Patel"));
+    });
 
-    const claim = await request(app)
-      .post(`/api/families/${DEMO_FAMILY_CODE}/members/m_aarav/claim`)
-      .set("Cookie", cookie)
-      .send();
-    expect(claim.status).toBe(200);
+    it("lets a member edit the profile only after a master approves the claim", async () => {
+      const asked = await claim(aarav, "m_aarav");
+      expect(asked.status).toBe(202);
+      expect(asked.body.proposal.summary).toBe("Aarav Patel says they are Aarav Patel");
+      expect(holderOf("m_aarav")).toBeUndefined();
+      expect((await edit(aarav, "m_aarav")).status).toBe(202);
 
-    const selfEdit = await request(app)
-      .patch(`/api/families/${DEMO_FAMILY_CODE}/members/m_aarav`)
-      .set("Cookie", cookie)
-      .send({ patch: { currentCity: "Princeton, NJ, USA" } });
-    expect(selfEdit.status).toBe(200);
-    expect(selfEdit.body.applied).toBe(true);
+      const approvePath = `/proposals/${asked.body.proposal.id}/approve`;
+      expect((await post(aarav, approvePath)).status).toBe(403);
+      const editor = cookieOf(await logIn(appBundle.app, DEMO_FAMILY_CODE, "Priya Patel"));
+      expect((await post(editor, approvePath)).status).toBe(403);
+
+      const approved = await post(master, approvePath);
+      expect(approved.status).toBe(200);
+      expect(approved.body.version).toBeUndefined();
+      expect(holderOf("m_aarav")).toBe("u_seed_member");
+      expect((await edit(aarav, "m_aarav")).status).toBe(200);
+    });
+
+    it("changes nothing when the claim is rejected", async () => {
+      const asked = await claim(aarav, "m_kavya");
+      await post(master, `/proposals/${asked.body.proposal.id}/reject`);
+      expect(holderOf("m_kavya")).toBeUndefined();
+      expect((await edit(aarav, "m_kavya")).status).toBe(202);
+    });
+
+    it("keeps one waiting claim per person", async () => {
+      await claim(aarav, "m_kavya");
+      expect((await claim(aarav, "m_kavya")).status).toBe(409);
+      expect((await claim(aarav, "m_aarav")).status).toBe(202);
+      const waiting = family().proposals.filter((p) => p.action.type === "claim_profile");
+      expect(waiting.map((p) => p.action.payload)).toEqual([{ memberId: "m_aarav" }]);
+    });
+
+    it("gives a profile to one person, even when two claims were waiting", async () => {
+      const kush = cookieOf(await signUp(appBundle.app, DEMO_FAMILY_CODE, "Kush Patel"));
+      const first = await claim(aarav, "m_kavya");
+      const second = await claim(kush, "m_kavya");
+      expect((await post(master, `/proposals/${first.body.proposal.id}/approve`)).status).toBe(200);
+      expect((await post(master, `/proposals/${second.body.proposal.id}/approve`)).status).toBe(409);
+      expect(holderOf("m_kavya")).toBe("u_seed_member");
+      expect((await claim(kush, "m_harish")).status).toBe(409);
+    });
+
+    it("cannot be disguised as another suggestion or slipped into an edit", async () => {
+      const disguised = await post(aarav, "/proposals", {
+        summary: "Fix a spelling mistake",
+        action: { type: "claim_profile", payload: { memberId: "m_kavya" } }
+      });
+      expect(disguised.status).toBe(400);
+      await edit(master, "m_kavya", { nickname: "Kavu", claimedByUserId: "u_seed_member" });
+      expect(holderOf("m_kavya")).toBeUndefined();
+    });
+
+    it("lets a master claim directly, and survives going back to an older version", async () => {
+      expect((await claim(master, "m_kavya")).status).toBe(200);
+      expect(holderOf("m_harish")).toBeUndefined();
+      const latest = family().versions.at(-1)!;
+      expect((await post(master, `/versions/${latest.id}/restore`)).status).toBe(200);
+      expect(holderOf("m_kavya")).toBe("u_seed_master");
+      expect(holderOf("m_harish")).toBeUndefined();
+    });
   });
 
   it("supports strict approval toggle for Editors and restores both members and subTrees on Version rollback", async () => {

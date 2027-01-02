@@ -116,6 +116,13 @@ export function ApprovalsDrawer({
                 />
               )}
 
+              {p.action.type === "claim_profile" && p.status === "pending" && isMaster && (
+                <p className="text-xs text-[#E6C687]/85 leading-relaxed">
+                  Check with them that this account is really theirs. Once approved, they can edit this
+                  profile without asking.
+                </p>
+              )}
+
               <div className="flex items-center gap-1.5 text-[11px] text-[#E6C687]/65">
                 <Clock className="w-3 h-3" />
                 <span>
@@ -154,7 +161,7 @@ export function ApprovalsDrawer({
                       className="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                     >
                       <Check className="w-3.5 h-3.5" />
-                      Approve &amp; Merge
+                      {p.action.type === "claim_profile" ? "Approve Claim" : "Approve & Merge"}
                     </button>
                     <button
                       type="button"

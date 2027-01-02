@@ -462,7 +462,11 @@ export function App() {
                 const res = await api.claimProfile(session.familyCode, memberId);
                 setState(res.state);
                 setSession((prev) => (prev ? { ...prev, user: res.user } : null));
-                showToast("Treehouse claimed! You can now update your own details directly.");
+                showToast(
+                  res.applied
+                    ? "Treehouse claimed! You can now update your own details directly."
+                    : "Claim sent. A Kula Pramukh needs to approve it first."
+                );
               })
             }
             onUpdateMember={(memberId, patch) =>
@@ -557,7 +561,11 @@ export function App() {
                   note
                 );
                 setState(res.state);
-                showToast(`Approved & merged as v${res.version.versionNumber}.`);
+                showToast(
+                  res.version
+                    ? `Approved & merged as v${res.version.versionNumber}.`
+                    : `Claim approved. ${res.proposal.submittedByName} can now edit their own profile.`
+                );
               })
             }
             onReject={(proposalId, note) =>

@@ -253,7 +253,7 @@ export const api = {
   },
 
   claimProfile(code: string, memberId: string) {
-    return request<{ user: FamilyUser; state: PublicFamilyState }>(
+    return request<{ applied: boolean; user: FamilyUser; state: PublicFamilyState }>(
       `/api/families/${encodeURIComponent(code)}/members/${encodeURIComponent(memberId)}/claim`,
       { method: "POST" }
     );
@@ -269,7 +269,8 @@ export const api = {
   approveProposal(code: string, proposalId: string, reviewNote?: string) {
     return request<{
       proposal: ApprovalProposal;
-      version: TreeVersion;
+      /** Missing for approved claims, which do not change the tree. */
+      version?: TreeVersion;
       state: PublicFamilyState;
     }>(
       `/api/families/${encodeURIComponent(code)}/proposals/${encodeURIComponent(proposalId)}/approve`,

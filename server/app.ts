@@ -293,8 +293,8 @@ export function createApp(options?: { storePath?: string }) {
       const { patch: requested, forceProposal } = req.body.patch
         ? req.body
         : { patch: req.body, forceProposal: false };
-      // Photos only change through the photo routes below, which check the picture.
-      const { photo: _photo, ...patch } = requested;
+      // Photos and claims only change through their own routes, which check them.
+      const { photo: _photo, claimedByUserId: _claim, ...patch } = requested;
       const summary = `Update profile of ${target.fullName}`;
       const action: ProposalAction = {
         type: "update_member",
@@ -456,10 +456,10 @@ export function createApp(options?: { storePath?: string }) {
   app.post("/api/families/:code/members/:memberId/claim", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
-      const updatedUser = store.claimProfile(family, user, req.params.memberId);
-      broadcastState(family.code, "tree_updated");
-      res.json({
-        user: updatedUser,
+      const result = store.claimProfile(family, user, req.params.memberId);
+      broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
+      res.status(result.applied ? 200 : 202).json({
+        ...result,
         state: store.toPublicState(family, sse.getPresence(family.code))
       });
     } catch (err) {
@@ -504,6 +504,10 @@ export function createApp(options?: { storePath?: string }) {
       const { action, summary } = req.body as { action: ProposalAction; summary: string };
       if (!action || !summary) {
         throw new StoreError("Proposal action and summary are required.", 400);
+      }
+      // Claims have their own route, which writes the description the master sees.
+      if ((action as { type: string }).type === "claim_profile") {
+        throw new StoreError("Claim a profile from the profile itself.", 400);
       }
       const result = store.executeOrPropose(family, user, action, summary, true);
       broadcastState(family.code, "proposal_updated");

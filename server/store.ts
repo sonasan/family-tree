@@ -655,7 +655,7 @@ export class FamilyStore {
     master: FamilyUser,
     proposalId: string,
     reviewNote?: string
-  ): { proposal: ApprovalProposal; version: TreeVersion } {
+  ): { proposal: ApprovalProposal; version?: TreeVersion } {
     if (master.role !== "master") {
       throw new StoreError("Only Kula Pramukh (Family Master) can approve proposals.", 403);
     }
@@ -665,6 +665,22 @@ export class FamilyStore {
     }
     if (proposal.status !== "pending") {
       throw new StoreError(`Proposal is already ${proposal.status}.`, 400);
+    }
+
+    const markApproved = () => {
+      proposal.status = "approved";
+      proposal.reviewedByName = master.displayName;
+      proposal.reviewedAt = new Date().toISOString();
+      proposal.reviewNote = reviewNote?.trim() || undefined;
+    };
+
+    if (proposal.action.type === "claim_profile") {
+      const claimant = family.users.find((u) => u.id === proposal.submittedByUserId);
+      if (!claimant) throw new StoreError("User not found.", 404);
+      this.assignProfile(family, claimant, proposal.action.payload.memberId);
+      markApproved();
+      this.persist();
+      return { proposal };
     }
 
     const prev = family.members;
@@ -677,11 +693,7 @@ export class FamilyStore {
     this.assertNoCycle(prev, next);
     family.members = next;
     family.subTrees = nextSubTrees;
-
-    proposal.status = "approved";
-    proposal.reviewedByName = master.displayName;
-    proposal.reviewedAt = new Date().toISOString();
-    proposal.reviewNote = reviewNote?.trim() || undefined;
+    markApproved();
 
     const version = this.appendVersion(
       family,
@@ -741,6 +753,8 @@ export class FamilyStore {
 
     family.members = restoredMembers;
     family.subTrees = restoredSubTrees;
+    // Going back to an older tree does not undo or bring back anyone's claim.
+    this.markClaimedMembers(family);
 
     const newVersion = this.appendVersion(
       family,
@@ -756,24 +770,69 @@ export class FamilyStore {
     return newVersion;
   }
 
-  claimProfile(family: FamilyTreeRecord, user: FamilyUser, memberId: string): FamilyUser {
+  /** Masters claim a profile directly. Everyone else's claim waits for a master to approve it. */
+  claimProfile(
+    family: FamilyTreeRecord,
+    user: FamilyUser,
+    memberId: string
+  ): { applied: boolean; user: FamilyUser; proposal?: ApprovalProposal } {
+    const member = this.getClaimableMember(family, user, memberId);
+    if (user.claimedMemberId === memberId) return { applied: true, user };
+    if (user.role === "master") {
+      this.assignProfile(family, user, memberId);
+      this.persist();
+      return { applied: true, user };
+    }
+
+    const earlier = family.proposals.find(
+      (p) =>
+        p.status === "pending" &&
+        p.action.type === "claim_profile" &&
+        p.submittedByUserId === user.id
+    );
+    if (earlier) {
+      if (earlier.action.type === "claim_profile" && earlier.action.payload.memberId === memberId) {
+        throw new StoreError("Your claim is already waiting for a Kula Pramukh to approve it.", 409);
+      }
+      // People can only be one person, so a new claim replaces the one still waiting.
+      family.proposals = family.proposals.filter((p) => p !== earlier);
+    }
+    const proposal: ApprovalProposal = {
+      id: this.makeId("prop"),
+      status: "pending",
+      summary: `${user.displayName} says they are ${member.fullName}`,
+      action: { type: "claim_profile", payload: { memberId } },
+      submittedByUserId: user.id,
+      submittedByName: user.displayName,
+      submittedAt: new Date().toISOString()
+    };
+    family.proposals.unshift(proposal);
+    this.persist();
+    return { applied: false, user, proposal };
+  }
+
+  private getClaimableMember(family: FamilyTreeRecord, user: FamilyUser, memberId: string) {
     const member = family.members.find((m) => m.id === memberId);
     if (!member) {
       throw new StoreError("Family member node not found.", 404);
     }
-    if (member.claimedByUserId && member.claimedByUserId !== user.id) {
+    if (family.users.some((u) => u.claimedMemberId === memberId && u.id !== user.id)) {
       throw new StoreError("This profile has already been claimed by another family member.", 409);
     }
-    if (user.claimedMemberId && user.claimedMemberId !== memberId) {
-      const prevNode = family.members.find((m) => m.id === user.claimedMemberId);
-      if (prevNode && prevNode.claimedByUserId === user.id) {
-        prevNode.claimedByUserId = undefined;
-      }
-    }
-    member.claimedByUserId = user.id;
+    return member;
+  }
+
+  private assignProfile(family: FamilyTreeRecord, user: FamilyUser, memberId: string): void {
+    this.getClaimableMember(family, user, memberId);
     user.claimedMemberId = memberId;
-    this.persist();
-    return user;
+    this.markClaimedMembers(family);
+  }
+
+  /** The accounts decide who has which profile. The tree only repeats it for display. */
+  private markClaimedMembers(family: FamilyTreeRecord): void {
+    for (const member of family.members) {
+      member.claimedByUserId = family.users.find((u) => u.claimedMemberId === member.id)?.id;
+    }
   }
 
   updateUserRole(
