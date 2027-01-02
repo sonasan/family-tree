@@ -161,7 +161,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
             </div>
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                Family Sub-Tree (Banyan)
+                Family Sub-Tree
               </label>
               <select
                 value={subTreeId}

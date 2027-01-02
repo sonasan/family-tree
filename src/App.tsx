@@ -653,7 +653,7 @@ export function App() {
               }
               showToast(
                 res.applied
-                  ? `Planted ${payload.subTree.name} Banyan tree${versionNote(res.version)}!`
+                  ? `Planted ${payload.subTree.name} tree${versionNote(res.version)}!`
                   : `Sub-tree proposal for ${payload.subTree.name} sent to the Family Admin.`
               );
             })

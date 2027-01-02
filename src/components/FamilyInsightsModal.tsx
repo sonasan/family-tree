@@ -75,7 +75,7 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
           <div className="rounded-xl border border-amber-200/70 bg-white/90 px-3 py-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8C7560]">
               <Trees className="h-3.5 w-3.5 text-[#1F6E6C]" />
-              Banyan Trees
+              Trees
             </div>
             <div className="font-display mt-0.5 text-2xl font-bold text-[#2C1810]">
               {insights.totalSubTrees}
