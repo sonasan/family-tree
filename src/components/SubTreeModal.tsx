@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Trees, X } from "lucide-react";
+import { nameWithYears } from "../../shared/genealogy.js";
 import {
-  HERITAGE_AVATAR_COLORS,
+  randomMedallionColor,
   type FamilyUser,
   type MemberNode,
   type PublicFamilyState,
@@ -29,7 +30,7 @@ interface SubTreeModalProps {
 const GROVE_ACCENTS = [
   { hex: "#1F6E6C", label: "Patola Teal" },
   { hex: "#8B2C5D", label: "Royal Plum" },
-  { hex: "#B84A27", label: "Haveli Terracotta" },
+  { hex: "#B84A27", label: "Terracotta" },
   { hex: "#D4942A", label: "Marigold Gold" },
   { hex: "#9E2A2B", label: "Sindoor Crimson" },
   { hex: "#3A6B4C", label: "Peepal Emerald" }
@@ -82,7 +83,7 @@ export function SubTreeModal({
               birthPlace: ancestralGam.trim() || undefined,
               bio: founderBio.trim() || undefined,
               generation: 1,
-              avatarColor: accentColor || HERITAGE_AVATAR_COLORS[0],
+              avatarColor: randomMedallionColor(),
               parentIds: [],
               spouseIds: []
             }
@@ -104,10 +105,10 @@ export function SubTreeModal({
             <Trees className="w-5 h-5 text-[#F0B94B]" />
             <div>
               <h3 className="font-heritage text-base font-bold text-[#FAF3E6]">
-                Plant Companion Sub-Tree (Shakha)
+                Add a Connected Family Tree
               </h3>
               <p className="text-[11px] text-[#E6C687]/70">
-                Add an in-law family (Mosal / Sasural) or branch tree connected by a glowing skybridge
+                Add an in-law family or branch tree connected by a glowing skybridge
               </p>
             </div>
           </div>
@@ -123,21 +124,21 @@ export function SubTreeModal({
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5 max-h-[82vh] overflow-y-auto">
           {!canApplyDirectly && (
             <div className="rounded-lg bg-[#D4942A]/15 border border-[#D4942A]/40 px-3 py-2 text-xs text-[#F5CE75]">
-              This new sub-tree will be sent to the <strong>Kula Pramukh</strong> Approval Queue.
+              This new sub-tree will be sent to the <strong>Family Admin</strong> Approval Queue.
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                Parivar / Sub-Tree Name *
+                Family Name *
               </label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Shah Parivar"
+                placeholder="e.g. Shah Family"
                 className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
               />
             </div>
@@ -158,7 +159,7 @@ export function SubTreeModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                Ancestral Gam / City *
+                Ancestral Village / City *
               </label>
               <input
                 type="text"
@@ -171,7 +172,7 @@ export function SubTreeModal({
             </div>
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                Tree Heritage Accent
+                Tree Color
               </label>
               <div className="flex flex-wrap gap-2 pt-1">
                 {GROVE_ACCENTS.map((c) => (
@@ -205,10 +206,10 @@ export function SubTreeModal({
                   onChange={(e) => setBridgeFromMemberId(e.target.value)}
                   className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
                 >
-                  <option value="">Standalone Banyan Tree</option>
+                  <option value="">Standalone Tree</option>
                   {state.members.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.fullName} (Gen {m.generation})
+                      {nameWithYears(m)}
                     </option>
                   ))}
                 </select>
@@ -223,7 +224,7 @@ export function SubTreeModal({
                     onChange={(e) => setRelationType(e.target.value as RelationType)}
                     className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
                   >
-                    <option value="parent">Parent (Mosal / Sasural)</option>
+                    <option value="parent">Parent</option>
                     <option value="spouse">Spouse</option>
                     <option value="sibling">Sibling</option>
                     <option value="child">Child (New Branch)</option>
@@ -292,7 +293,7 @@ export function SubTreeModal({
 
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                Heritage Note
+                About This Family
               </label>
               <input
                 type="text"

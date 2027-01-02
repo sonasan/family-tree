@@ -56,9 +56,7 @@ export const HAIR_COLOR_PRESETS = [
 
 export interface RoleMeta {
   id: Role;
-  gujaratiTitle: string;
-  gujaratiScript: string;
-  englishSubtitle: string;
+  title: string;
   description: string;
   badgeColor: string;
 }
@@ -66,29 +64,23 @@ export interface RoleMeta {
 export const ROLE_META: Record<Role, RoleMeta> = {
   master: {
     id: "master",
-    gujaratiTitle: "Kula Pramukh",
-    gujaratiScript: "કુળ પ્રમુખ",
-    englishSubtitle: "Family Master",
+    title: "Family Admin",
     description:
-      "Full stewardship: approves edits, manages member roles, restores versions, and controls the Family Code.",
+      "Full control: approves edits, manages member roles, sees and restores versions, and controls the Family Code.",
     badgeColor: "#D4942A"
   },
   editor: {
     id: "editor",
-    gujaratiTitle: "Vansha Lekhak",
-    gujaratiScript: "વંશ લેખક",
-    englishSubtitle: "Editor",
+    title: "Editor",
     description:
-      "Can add and link family members & sub-trees directly or submit proposals when Master approval mode is enabled.",
+      "Can add and link family members & sub-trees directly or submit proposals when Admin approval mode is enabled.",
     badgeColor: "#1F6E6C"
   },
   member: {
     id: "member",
-    gujaratiTitle: "Sadasya",
-    gujaratiScript: "સદસ્ય",
-    englishSubtitle: "Member · Read-Only",
+    title: "Member",
     description:
-      "Explore the 3D Banyan Grove, claim and customize your personal profile & character, and submit suggestions for approval.",
+      "Explore the family tree, claim and customize your personal profile & character, and submit suggestions for approval.",
     badgeColor: "#9E2A2B"
   }
 };
@@ -103,6 +95,11 @@ export const HERITAGE_AVATAR_COLORS = [
   "#7A5C2E",
   "#4A6B4E"
 ] as const;
+
+/** New people start with a random medallion colour; it can be changed on their profile. */
+export function randomMedallionColor(): string {
+  return HERITAGE_AVATAR_COLORS[Math.floor(Math.random() * HERITAGE_AVATAR_COLORS.length)];
+}
 
 export interface SubTree {
   id: string;
@@ -133,6 +130,8 @@ export interface MemberNode {
   profession?: string;
   bio?: string;
   avatar?: CharacterAppearance;
+  /** Id of the profile photo, stored by the server as a file. Empty if it was removed. */
+  photo?: string;
   generation: number;
   avatarColor: string;
   parentIds: string[];
@@ -144,11 +143,37 @@ export interface MemberNode {
 
 export interface FamilyUser {
   id: string;
+  /** What they log in with. Missing only on accounts from before usernames, and when hidden from others. */
+  username?: string;
   displayName: string;
   role: Role;
   claimedMemberId?: string;
   joinedAt: string;
   lastSeenAt: string;
+}
+
+/** What the browser sees of an account. `hasPassword` is false until someone sets one. */
+export interface PublicUser extends FamilyUser {
+  hasPassword: boolean;
+}
+
+/**
+ * How someone proves who they are. Only ever kept on the server.
+ * Another way to sign in, such as email, would be a new optional field here.
+ */
+export interface UserCredentials {
+  passwordHash?: string;
+  /** One-time code from a reset link made by the Family Admin. */
+  reset?: { codeHash: string; expiresAt: string };
+}
+
+export const MIN_PASSWORD_LENGTH = 8;
+
+export const USERNAME_RULE = "3 to 30 letters, numbers, dots, dashes or underscores";
+
+/** Capital letters do not matter in a username. */
+export function normalizeUsername(raw: unknown): string {
+  return typeof raw === "string" ? raw.trim().toLowerCase() : "";
 }
 
 export interface CreateMemberPayload {
@@ -177,6 +202,7 @@ export interface UpdateMemberPayload {
       | "profession"
       | "bio"
       | "avatar"
+      | "photo"
       | "generation"
       | "avatarColor"
     >
@@ -208,11 +234,17 @@ export type ProposalAction =
   | { type: "unlink_relation"; payload: RelationPayload }
   | { type: "create_subtree"; payload: CreateSubTreePayload };
 
+/** Someone saying "this person is me". It changes who may edit a profile, not the tree itself. */
+export interface ClaimAction {
+  type: "claim_profile";
+  payload: { memberId: string };
+}
+
 export interface ApprovalProposal {
   id: string;
   status: "pending" | "approved" | "rejected";
   summary: string;
-  action: ProposalAction;
+  action: ProposalAction | ClaimAction;
   submittedByUserId: string;
   submittedByName: string;
   submittedAt: string;
@@ -248,12 +280,14 @@ export interface FamilyTreeRecord {
   description: string;
   isSample?: boolean;
   requireApprovalForEditors: boolean;
-  masterPin: string;
-  editorPin?: string;
+  /** Only on families from before passwords: lets each of their admins set a first password. */
+  masterPin?: string;
   createdAt: string;
   subTrees: SubTree[];
   members: MemberNode[];
   users: FamilyUser[];
+  /** Sign-in details by user id. */
+  credentials: Record<string, UserCredentials>;
   proposals: ApprovalProposal[];
   versions: TreeVersion[];
 }
@@ -275,18 +309,17 @@ export interface PublicFamilyState {
   description: string;
   isSample?: boolean;
   requireApprovalForEditors: boolean;
-  hasEditorPin: boolean;
   createdAt: string;
   subTrees: SubTree[];
   members: MemberNode[];
-  users: FamilyUser[];
+  users: PublicUser[];
   proposals: ApprovalProposal[];
+  /** Empty unless the person looking is an admin. */
   versions: TreeVersion[];
   presence: PresenceUser[];
 }
 
 export interface SessionInfo {
-  token: string;
   familyCode: string;
   user: FamilyUser;
 }
@@ -362,7 +395,6 @@ export interface KinshipResult {
 export interface FamilyInsights {
   totalMembers: number;
   totalSubTrees: number;
-  generationsCount: number;
   livingCount: number;
   ancestorCount: number;
   topGams: { name: string; count: number }[];

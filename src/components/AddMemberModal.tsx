@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { UserPlus, X } from "lucide-react";
+import { nameWithYears } from "../../shared/genealogy.js";
 import {
   HERITAGE_AVATAR_COLORS,
+  randomMedallionColor,
   type FamilyUser,
   type MemberNode,
   type PublicFamilyState,
@@ -25,12 +27,14 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
   const [birthDate, setBirthDate] = useState("");
   const [birthPlace, setBirthPlace] = useState("");
   const [currentCity, setCurrentCity] = useState("");
-  const [generation, setGeneration] = useState(3);
-  const [subTreeId, setSubTreeId] = useState(state.subTrees[0]?.id ?? "main");
+  const [subTreeId, setSubTreeId] = useState(
+    // With several trees, people must choose one themselves.
+    state.subTrees.length === 1 ? state.subTrees[0].id : ""
+  );
   const [bio, setBio] = useState("");
   const [linkToMemberId, setLinkToMemberId] = useState("");
   const [relationType, setRelationType] = useState<RelationType>("child");
-  const [avatarColor, setAvatarColor] = useState<string>(HERITAGE_AVATAR_COLORS[0]);
+  const [avatarColor, setAvatarColor] = useState(randomMedallionColor);
   const [busy, setBusy] = useState(false);
 
   const canApplyDirectly =
@@ -51,7 +55,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
           birthPlace: birthPlace.trim() || undefined,
           currentCity: currentCity.trim() || undefined,
           bio: bio.trim() || undefined,
-          generation,
+          generation: 1, // worked out from the relatives once linked
           avatarColor,
           parentIds: [],
           spouseIds: []
@@ -87,7 +91,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5 max-h-[80vh] overflow-y-auto">
           {!canApplyDirectly && (
             <div className="rounded-lg bg-[#D4942A]/15 border border-[#D4942A]/40 px-3 py-2 text-xs text-[#F5CE75]">
-              This addition will be sent to the <strong>Kula Pramukh</strong> Approval Queue.
+              This addition will be sent to the <strong>Family Admin</strong> Approval Queue.
             </div>
           )}
 
@@ -101,10 +105,31 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Kush Patel"
+                placeholder="e.g. Paresh Rawal"
                 className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
               />
             </div>
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
+                Family Sub-Tree *
+              </label>
+              <select
+                required
+                value={subTreeId}
+                onChange={(e) => setSubTreeId(e.target.value)}
+                className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
+              >
+                {state.subTrees.length !== 1 && <option value="">Choose a sub-tree</option>}
+                {state.subTrees.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name} ({st.ancestralGam})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
                 Gujarati Name
@@ -113,13 +138,10 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
                 type="text"
                 value={gujaratiName}
                 onChange={(e) => setGujaratiName(e.target.value)}
-                placeholder="કુશ પટેલ"
+                placeholder="પરેશ રાવલ"
                 className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
                 Birthday
@@ -131,9 +153,12 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
                 className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                Birthplace (Gam)
+                Birthplace
               </label>
               <input
                 type="text"
@@ -143,9 +168,6 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
                 className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
                 Current City
@@ -158,36 +180,6 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
                 className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
               />
             </div>
-            <div>
-              <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-                Generation (if unlinked)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={12}
-                value={generation}
-                onChange={(e) => setGeneration(Number(e.target.value))}
-                className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] uppercase tracking-wider text-[#E6C687]/75 mb-1">
-              Family Sub-Tree (Banyan)
-            </label>
-            <select
-              value={subTreeId}
-              onChange={(e) => setSubTreeId(e.target.value)}
-              className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
-            >
-              {state.subTrees.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.name} ({st.ancestralGam})
-                </option>
-              ))}
-            </select>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[#D4942A]/20">
@@ -203,7 +195,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
                 <option value="">Standalone (link later)</option>
                 {state.members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.fullName} (Gen {m.generation})
+                    {nameWithYears(m)}
                   </option>
                 ))}
               </select>
@@ -254,7 +246,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
               rows={2}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              placeholder="Heritage notes, memories, or hobbies..."
+              placeholder="Family stories, memories, or hobbies..."
               className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
             />
           </div>

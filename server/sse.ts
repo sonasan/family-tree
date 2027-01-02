@@ -50,6 +50,16 @@ export class SseHub {
     this.broadcastPresence(existing.familyCode);
   }
 
+  /** Ends someone's live updates. Browsers that are still logged in reconnect. */
+  closeUser(familyCode: string, userId: string): void {
+    for (const client of [...this.clients.values()]) {
+      if (client.familyCode === familyCode && client.userId === userId) {
+        client.res.end();
+        this.removeClient(client.id);
+      }
+    }
+  }
+
   updatePresence(
     familyCode: string,
     userId: string,
@@ -85,10 +95,15 @@ export class SseHub {
     return Array.from(byUser.values());
   }
 
-  broadcast(familyCode: string, event: string, payload: unknown): void {
+  broadcast(
+    familyCode: string,
+    event: string,
+    payload: unknown,
+    isFor: (userId: string) => boolean = () => true
+  ): void {
     const data = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const client of this.clients.values()) {
-      if (client.familyCode === familyCode) {
+      if (client.familyCode === familyCode && isFor(client.userId)) {
         try {
           client.res.write(data);
         } catch {

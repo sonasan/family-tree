@@ -76,3 +76,12 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(240, 185, 75, 0.6);
 }
+
+/* 2D chart: visible keyboard focus on people */
+.chart-card:focus {
+  outline: none;
+}
+.chart-card:focus-visible .chart-card-box {
+  stroke: #1f6e6c;
+  stroke-width: 4;
+}
