@@ -1,6 +1,4 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { hasAncestryCycle, withDerivedGenerations } from "../shared/familyChart.js";
 import { applyProposalAction, computeMemberDiff } from "../shared/genealogy.js";
 import { MIN_PASSWORD_LENGTH, randomMedallionColor } from "../shared/types.js";
@@ -15,15 +13,20 @@ import type {
   SubTree,
   TreeVersion
 } from "../shared/types.js";
-import { AttemptLimiter } from "./attemptLimiter.js";
+import type { AttemptLimiter } from "./attemptLimiter.js";
 import { hashPassword, hashToken, verifyPassword } from "./passwords.js";
-import { createSeedFamily, DEMO_ACCOUNT_IDS, DEMO_FAMILY_CODE, DEMO_MEMBER, DEMO_PASSWORD } from "./seed.js";
-import { createSuperFamilySeed, SUPER_FAMILY_CODE } from "./superSeed.js";
 
-interface PersistedData {
+export interface Session {
+  familyCode: string;
+  userId: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface FamilyData {
   families: Record<string, FamilyTreeRecord>;
-  /** Keyed by the hash of the token, so a copy of this file cannot be used to log in. */
-  sessions: Record<string, { familyCode: string; userId: string; createdAt: string; expiresAt: string }>;
+  /** Keyed by the hash of the token, so a copy of the saved data cannot be used to log in. */
+  sessions: Record<string, Session>;
 }
 
 export interface NewSession {
@@ -61,7 +64,7 @@ function tidyName(value: unknown): string {
   return asText(value).normalize("NFKC").trim().replace(/\s+/g, " ");
 }
 
-function findUserByName(family: FamilyTreeRecord, rawName: unknown): FamilyUser | undefined {
+export function findUserByName(family: FamilyTreeRecord, rawName: unknown): FamilyUser | undefined {
   const wanted = tidyName(rawName).toLowerCase();
   return family.users.find((u) => tidyName(u.displayName).toLowerCase() === wanted);
 }
@@ -77,7 +80,7 @@ function checkNewPassword(value: unknown): string {
   return password;
 }
 
-function ensureSubTreesMigrated(fam: FamilyTreeRecord): FamilyTreeRecord {
+export function ensureSubTreesMigrated(fam: FamilyTreeRecord): FamilyTreeRecord {
   if (!Array.isArray(fam.subTrees) || fam.subTrees.length === 0) {
     fam.subTrees = [
       {
@@ -96,96 +99,51 @@ function ensureSubTreesMigrated(fam: FamilyTreeRecord): FamilyTreeRecord {
   return fam;
 }
 
-export class FamilyStore {
-  private filePath: string;
-  private data: PersistedData;
-  private attempts = new AttemptLimiter();
+function hasPassword(family: FamilyTreeRecord, userId: string): boolean {
+  return Boolean(family.credentials[userId]?.passwordHash);
+}
 
-  constructor(filePath?: string) {
-    this.filePath =
-      filePath ?? path.resolve(process.cwd(), "server", "data", "store.json");
-    this.data = this.loadOrSeed();
-    // Outside loadOrSeed on purpose: an error there replaces the store with demo data.
-    for (const fam of Object.values(this.data.families)) {
-      fam.members = withDerivedGenerations(fam.members);
-    }
-    this.prepareAccounts();
-  }
+/** What someone with this role may see of the family. */
+export function toPublicState(
+  fam: FamilyTreeRecord,
+  role: Role,
+  presence: PresenceUser[] = []
+): PublicFamilyState {
+  ensureSubTreesMigrated(fam);
+  return {
+    code: fam.code,
+    name: fam.name,
+    subNote: fam.subNote,
+    ancestralGam: fam.ancestralGam,
+    description: fam.description,
+    isSample: fam.isSample,
+    requireApprovalForEditors: fam.requireApprovalForEditors,
+    createdAt: fam.createdAt,
+    subTrees: fam.subTrees,
+    members: fam.members,
+    users: fam.users.map((u) => ({ ...u, hasPassword: hasPassword(fam, u.id) })),
+    proposals: fam.proposals,
+    versions: role === "master" ? fam.versions : [],
+    presence
+  };
+}
 
-  /** Brings families saved before accounts had passwords up to date, and sets up the demo logins. */
-  private prepareAccounts(): void {
-    let changed = false;
-    for (const fam of Object.values(this.data.families)) {
-      if (!fam.credentials) {
-        fam.credentials = {};
-        delete (fam as { editorPin?: string }).editorPin;
-        if (fam.code === DEMO_FAMILY_CODE && !findUserByName(fam, DEMO_MEMBER.displayName)) {
-          fam.users.push({ ...DEMO_MEMBER });
-        }
-        changed = true;
-      }
-      if (!fam.isSample) continue;
-      for (const user of fam.users) {
-        if (DEMO_ACCOUNT_IDS.includes(user.id) && !fam.credentials[user.id]) {
-          fam.credentials[user.id] = { passwordHash: hashPassword(DEMO_PASSWORD) };
-          changed = true;
-        }
-      }
-    }
-    // Old sessions never expired and could be opened with just a name, so everyone logs in again.
-    for (const [key, session] of Object.entries(this.data.sessions)) {
-      if (!session.expiresAt) {
-        delete this.data.sessions[key];
-        changed = true;
-      }
-    }
-    if (changed) this.persist();
-  }
+/** The rules for families, accounts and changes. Subclasses decide where the data is kept. */
+export abstract class FamilyStore {
+  constructor(
+    protected data: FamilyData,
+    private attempts: AttemptLimiter
+  ) {}
+
+  /** Called after every change that has to be kept. */
+  protected abstract persist(): void;
+  protected abstract writePhoto(family: FamilyTreeRecord, photoId: string, image: Buffer): void;
+  protected abstract loadPhoto(family: FamilyTreeRecord, photoId: string): Promise<Buffer | undefined>;
 
   private assertNoCycle(prev: FamilyTreeRecord["members"], next: FamilyTreeRecord["members"]): void {
     if (hasAncestryCycle(next) && !hasAncestryCycle(prev)) {
       throw new StoreError("That link would make someone their own ancestor.", 400);
     }
-  }
-
-  private loadOrSeed(): PersistedData {
-    try {
-      if (fs.existsSync(this.filePath)) {
-        const raw = fs.readFileSync(this.filePath, "utf8");
-        const parsed = JSON.parse(raw) as PersistedData;
-        if (parsed && parsed.families && Object.keys(parsed.families).length > 0) {
-          if (!parsed.sessions) parsed.sessions = {};
-          for (const key of Object.keys(parsed.families)) {
-            parsed.families[key] = ensureSubTreesMigrated(parsed.families[key]);
-          }
-          if (!parsed.families[SUPER_FAMILY_CODE]) {
-            const superSeed = createSuperFamilySeed();
-            parsed.families[superSeed.code] = superSeed;
-          }
-          return parsed;
-        }
-      }
-    } catch {
-      // Fall through to seed fresh data if store is corrupted
-    }
-
-    const seed = createSeedFamily();
-    const superSeed = createSuperFamilySeed();
-    const initial: PersistedData = {
-      families: { [seed.code]: seed, [superSeed.code]: superSeed },
-      sessions: {}
-    };
-    this.data = initial;
-    this.persist();
-    return initial;
-  }
-
-  private persist(): void {
-    const dir = path.dirname(this.filePath);
-    fs.mkdirSync(dir, { recursive: true });
-    const tmpPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(this.data, null, 2), "utf8");
-    fs.renameSync(tmpPath, this.filePath);
   }
 
   private createToken(): string {
@@ -196,11 +154,7 @@ export class FamilyStore {
     return `${prefix}_${crypto.randomBytes(5).toString("hex")}`;
   }
 
-  /** Photos are files beside the store, so that versions only repeat a short id. */
-  private photoPath(family: FamilyTreeRecord, photoId: string): string {
-    return path.join(path.dirname(this.filePath), "photos", family.code, `${photoId}.jpg`);
-  }
-
+  /** Photos are kept apart from the tree, so that versions only repeat a short id. */
   savePhoto(family: FamilyTreeRecord, image: unknown): string {
     const isJpeg =
       Buffer.isBuffer(image) && image.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
@@ -208,18 +162,17 @@ export class FamilyStore {
       throw new StoreError("Profile photos must be JPEG pictures.", 400);
     }
     const photoId = crypto.randomBytes(16).toString("hex");
-    const file = this.photoPath(family, photoId);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, image);
+    this.writePhoto(family, photoId, image);
     return photoId;
   }
 
-  readPhoto(family: FamilyTreeRecord, photoId: string): Buffer {
-    const file = /^[a-f0-9]{32}$/.test(photoId) ? this.photoPath(family, photoId) : undefined;
-    if (!file || !fs.existsSync(file)) {
+  async readPhoto(family: FamilyTreeRecord, photoId: string): Promise<Buffer> {
+    const isId = /^[a-f0-9]{32}$/.test(photoId);
+    const image = isId ? await this.loadPhoto(family, photoId) : undefined;
+    if (!image) {
       throw new StoreError("Photo not found.", 404);
     }
-    return fs.readFileSync(file);
+    return image;
   }
 
   getFamilyRecord(rawCode: string): FamilyTreeRecord {
@@ -229,27 +182,6 @@ export class FamilyStore {
       throw new StoreError(`Family Code "${code}" was not found.`, 404);
     }
     return ensureSubTreesMigrated(fam);
-  }
-
-  /** What someone with this role may see of the family. */
-  toPublicState(fam: FamilyTreeRecord, role: Role, presence: PresenceUser[] = []): PublicFamilyState {
-    ensureSubTreesMigrated(fam);
-    return {
-      code: fam.code,
-      name: fam.name,
-      subNote: fam.subNote,
-      ancestralGam: fam.ancestralGam,
-      description: fam.description,
-      isSample: fam.isSample,
-      requireApprovalForEditors: fam.requireApprovalForEditors,
-      createdAt: fam.createdAt,
-      subTrees: fam.subTrees,
-      members: fam.members,
-      users: fam.users.map((u) => ({ ...u, hasPassword: this.hasPassword(fam, u.id) })),
-      proposals: fam.proposals,
-      versions: role === "master" ? fam.versions : [],
-      presence
-    };
   }
 
   authenticate(token: string | undefined, rawCode?: string): { family: FamilyTreeRecord; user: FamilyUser } {
@@ -371,10 +303,6 @@ export class FamilyStore {
     return this.startSession(record, founderUser);
   }
 
-  private hasPassword(family: FamilyTreeRecord, userId: string): boolean {
-    return Boolean(family.credentials[userId]?.passwordHash);
-  }
-
   private checkNewName(value: unknown): string {
     const name = tidyName(value);
     if (!name) throw new StoreError("Your name is required.", 400);
@@ -423,7 +351,7 @@ export class FamilyStore {
 
   private dropUnusedMasterPin(family: FamilyTreeRecord): void {
     const stillNeeded = family.users.some(
-      (u) => u.role === "master" && !this.hasPassword(family, u.id)
+      (u) => u.role === "master" && !hasPassword(family, u.id)
     );
     if (!stillNeeded) delete family.masterPin;
   }
@@ -503,7 +431,7 @@ export class FamilyStore {
   }): NewSession {
     const family = this.getFamilyRecord(asText(input.code));
     const user = findUserByName(family, input.displayName);
-    const eligible = user?.role === "master" && !this.hasPassword(family, user.id);
+    const eligible = user?.role === "master" && !hasPassword(family, user.id);
     this.checkSecret(
       `pin:${family.code}`,
       () =>
@@ -897,7 +825,7 @@ export class FamilyStore {
     if (!target) {
       throw new StoreError("User not found.", 404);
     }
-    if (newRole === "master" && target.role !== "master" && !this.hasPassword(family, target.id)) {
+    if (newRole === "master" && target.role !== "master" && !hasPassword(family, target.id)) {
       throw new StoreError(
         `${target.displayName} has no password yet. Send them a password link before making them an admin.`,
         400
@@ -905,7 +833,7 @@ export class FamilyStore {
     }
     if (target.id === master.id && newRole !== "master") {
       const otherMasters = family.users.filter(
-        (u) => u.role === "master" && u.id !== master.id && this.hasPassword(family, u.id)
+        (u) => u.role === "master" && u.id !== master.id && hasPassword(family, u.id)
       );
       if (otherMasters.length === 0) {
         throw new StoreError("At least one Family Admin must remain.", 400);

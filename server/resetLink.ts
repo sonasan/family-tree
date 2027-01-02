@@ -5,7 +5,7 @@
  *   npm run reset-link -- PATEL-2026 "Kush Patel" https://your-site.example
  */
 import { buildResetLink } from "../shared/resetLink.js";
-import { FamilyStore } from "./store.js";
+import { LocalStore } from "./localStore.js";
 
 const [code, name, site = "http://localhost:5173"] = process.argv.slice(2);
 if (!code || !name) {
@@ -13,7 +13,7 @@ if (!code || !name) {
   process.exit(1);
 }
 
-const store = new FamilyStore();
+const store = new LocalStore();
 const family = store.getFamilyRecord(code);
 const wanted = name.trim().toLowerCase();
 const user = family.users.find((u) => u.displayName.toLowerCase() === wanted);

@@ -13,7 +13,8 @@ import {
   type TreeVersion
 } from "../shared/types.js";
 import { SseHub } from "./sse.js";
-import { FamilyStore, SESSION_DAYS, StoreError, type NewSession } from "./store.js";
+import { LocalStore } from "./localStore.js";
+import { SESSION_DAYS, StoreError, toPublicState, type NewSession } from "./store.js";
 
 const SESSION_COOKIE = "samaj_session";
 
@@ -34,14 +35,14 @@ function cookieOptions(req: Request) {
 
 export function createApp(options?: { storePath?: string; webDir?: string }) {
   const app = express();
-  const store = new FamilyStore(options?.storePath);
+  const store = new LocalStore(options?.storePath);
   const sse = new SseHub();
 
   app.use(cors());
   app.use(express.json({ limit: "2mb" }));
 
   const stateFor = (family: FamilyTreeRecord, user: FamilyUser) =>
-    store.toPublicState(family, user.role, sse.getPresence(family.code));
+    toPublicState(family, user.role, sse.getPresence(family.code));
 
   /** Only admins get the version history, so the two groups are sent different copies. */
   const broadcastState = (familyCode: string, event: string) => {
@@ -49,8 +50,8 @@ export function createApp(options?: { storePath?: string; webDir?: string }) {
     const presence = sse.getPresence(family.code);
     // Roles can change while someone is connected, so they are looked up each time.
     const admins = new Set(family.users.filter((u) => u.role === "master").map((u) => u.id));
-    sse.broadcast(family.code, event, store.toPublicState(family, "master", presence), (id) => admins.has(id));
-    sse.broadcast(family.code, event, store.toPublicState(family, "member", presence), (id) => !admins.has(id));
+    sse.broadcast(family.code, event, toPublicState(family, "master", presence), (id) => admins.has(id));
+    sse.broadcast(family.code, event, toPublicState(family, "member", presence), (id) => !admins.has(id));
   };
 
   /** Answers a change that was either made (200 or 201) or sent for approval (202). */
@@ -371,10 +372,10 @@ export function createApp(options?: { storePath?: string; webDir?: string }) {
     }
   });
 
-  app.get("/api/families/:code/photos/:photoId", (req, res, next) => {
+  app.get("/api/families/:code/photos/:photoId", async (req, res, next) => {
     try {
       const { family } = store.authenticate(extractToken(req), req.params.code);
-      const image = store.readPhoto(family, req.params.photoId);
+      const image = await store.readPhoto(family, req.params.photoId);
       res.setHeader("Content-Type", "image/jpeg");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
