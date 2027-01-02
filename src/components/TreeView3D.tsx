@@ -538,6 +538,9 @@ export function TreeView3D({
   autoRotateRef.current = autoRotate;
   const timeOfDayRef = useRef<TimeOfDay>(timeOfDay);
   timeOfDayRef.current = timeOfDay;
+  // The parent passes a new function on every render, which must not rebuild the whole scene.
+  const onSelectMemberRef = useRef(onSelectMember);
+  onSelectMemberRef.current = onSelectMember;
 
   // Smooth camera transition target
   const camGoalRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
@@ -1213,7 +1216,7 @@ export function TreeView3D({
     const onPointerUp = (ev: PointerEvent) => {
       if (Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y) > 6) return;
       const hitId = getHitMemberId(ev);
-      if (hitId) onSelectMember(hitId);
+      if (hitId) onSelectMemberRef.current(hitId);
     };
     const onPointerMove = (ev: PointerEvent) => {
       const hitId = getHitMemberId(ev);
@@ -1442,8 +1445,7 @@ export function TreeView3D({
     focusedSubTreeId,
     claimedMemberId,
     highlightedIds,
-    matchingIds,
-    onSelectMember
+    matchingIds
   ]);
 
   const timeModes: { id: TimeOfDay; label: string; icon: React.ReactNode }[] = [
