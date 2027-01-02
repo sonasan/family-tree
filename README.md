@@ -63,7 +63,7 @@ These logins are public, so do not keep real family details in the demo families
 - **Unlinking an account from a person:** A Family Admin can do this under Settings or on the person's profile. Both the account and the person stay.
 - **Removing an account:** A Family Admin can do this under Settings. The person is logged out at once, while their place in the tree and their past changes stay. Anyone who has the Family Code can still sign up again as a new member.
 - **Forgotten passwords:** A Family Admin makes a one-time password link under Settings and sends it to the person. It lasts 3 days.
-- **If the only Family Admin is locked out:** On a computer with the project and its `.env.local`, run `npm run reset-link -- PATEL-2026 "Kush Patel" https://your-site.example` and open the link. For a family kept in the local file, stop the app first and start it again afterwards.
+- **If the only Family Admin is locked out:** On a computer with the project and its `.env.local`, run `npm run reset-link -- RAWAL-2026 "Paresh Rawal" https://your-site.example` and open the link. For a family kept in the local file, stop the app first and start it again afterwards.
 - **Families from before passwords:** Each existing Family Admin chooses "Set a password with your Admin PIN" on the login page once, and picks a username there. Everyone else needs a password link from them. Editor PINs are gone.
 - **Logins** last 30 days in a cookie that page scripts cannot read. Passwords are stored hashed, and 10 wrong tries lock an account's login for 15 minutes. Serve the site over HTTPS.
 - **Email** is not used. To add it later, give `UserCredentials` in `shared/types.ts` an email field and send the same password links by email.

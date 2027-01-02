@@ -3,7 +3,7 @@
  * Uses the database in .env.local if there is one. For a family kept in the local file, stop the
  * app first: it keeps that data in memory and would overwrite the change.
  *
- *   npm run reset-link -- PATEL-2026 "Kush Patel" https://your-site.example
+ *   npm run reset-link -- RAWAL-2026 "Paresh Rawal" https://your-site.example
  */
 import { buildResetLink } from "../shared/resetLink.js";
 import { connectDatabase } from "./database.js";

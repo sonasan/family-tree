@@ -272,7 +272,7 @@ export abstract class FamilyStore {
   }): NewSession {
     const code = normalizeFamilyCode(asText(input.code));
     if (code.length < 4) {
-      throw new StoreError("Family Code must be at least 4 letters or numbers (e.g. PATEL-2026).", 400);
+      throw new StoreError("Family Code must be at least 4 letters or numbers (e.g. RAWAL-2026).", 400);
     }
     if (this.data.families[code]) {
       throw new StoreError(`Family Code "${code}" is already taken. Choose a different code.`, 409);

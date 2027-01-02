@@ -102,7 +102,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Kush Patel"
+                placeholder="e.g. Paresh Rawal"
                 className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
               />
             </div>
@@ -114,7 +114,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
                 type="text"
                 value={gujaratiName}
                 onChange={(e) => setGujaratiName(e.target.value)}
-                placeholder="કુશ પટેલ"
+                placeholder="પરેશ રાવલ"
                 className="w-full rounded-lg bg-[#120B17] border border-[#D4942A]/35 px-3 py-2 text-xs text-[#FAF3E6]"
               />
             </div>

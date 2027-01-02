@@ -135,7 +135,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
         spellCheck={false}
         value={username}
         onChange={(e) => setUsername(e.target.value)}
-        placeholder="e.g. kush.patel"
+        placeholder="e.g. paresh.rawal"
         className={inputClass}
       />
       {choosing && (
@@ -244,7 +244,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                           autoComplete="name"
                           value={displayName}
                           onChange={(e) => setDisplayName(e.target.value)}
-                          placeholder="e.g. Kush Patel"
+                          placeholder="e.g. Paresh Rawal"
                           className={inputClass}
                         />
                       </div>
@@ -258,7 +258,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                           required
                           value={code}
                           onChange={(e) => setCode(e.target.value.toUpperCase())}
-                          placeholder="e.g. PATEL-2026"
+                          placeholder="e.g. RAWAL-2026"
                           className={`${inputClass} font-mono tracking-wider`}
                         />
                       </div>
@@ -340,7 +340,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                         required
                         value={familyName}
                         onChange={(e) => setFamilyName(e.target.value)}
-                        placeholder="e.g. Patel Family"
+                        placeholder="e.g. Rawal Family"
                         className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3 py-2 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]"
                       />
                     </div>
@@ -353,7 +353,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                         required
                         value={newCode}
                         onChange={(e) => setNewCode(e.target.value.toUpperCase())}
-                        placeholder="e.g. PATEL-2026"
+                        placeholder="e.g. RAWAL-2026"
                         className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3 py-2 text-sm text-[#FAF3E6] font-mono tracking-wider focus:outline-none focus:border-[#F0B94B]"
                       />
                     </div>
@@ -381,7 +381,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                         required
                         value={founderName}
                         onChange={(e) => setFounderName(e.target.value)}
-                        placeholder="e.g. Kush Patel"
+                        placeholder="e.g. Paresh Rawal"
                         className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3 py-2 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]"
                       />
                     </div>
@@ -396,7 +396,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                         type="text"
                         value={founderGujaratiName}
                         onChange={(e) => setFounderGujaratiName(e.target.value)}
-                        placeholder="કુશ પટેલ"
+                        placeholder="પરેશ રાવલ"
                         className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3 py-2 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]"
                       />
                     </div>
