@@ -235,6 +235,27 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
       expect(holderOf("m_kavya")).toBeUndefined();
     });
 
+    it("lets only a master take a claim back, which ends direct editing", async () => {
+      const takeBack = (cookie: string, memberId = "m_aarav") =>
+        request(appBundle.app).delete(`${url}/members/${memberId}/claim`).set("Cookie", cookie);
+      expect((await takeBack(master)).status).toBe(404);
+      const asked = await claim(aarav, "m_aarav");
+      await post(master, `/proposals/${asked.body.proposal.id}/approve`);
+      expect((await edit(aarav, "m_aarav")).status).toBe(200);
+
+      const editor = cookieOf(await logIn(appBundle.app, DEMO_FAMILY_CODE, "Priya Patel"));
+      expect((await takeBack(aarav)).status).toBe(403);
+      expect((await takeBack(editor)).status).toBe(403);
+      const taken = await takeBack(master);
+      expect(taken.status).toBe(200);
+      expect(taken.body.user.displayName).toBe("Aarav Patel");
+      expect(holderOf("m_aarav")).toBeUndefined();
+      expect(family().members.find((m) => m.id === "m_aarav")!.currentCity).toBe("Princeton");
+
+      expect((await edit(aarav, "m_aarav")).status).toBe(202);
+      expect((await claim(aarav, "m_aarav")).status).toBe(202);
+    });
+
     it("lets a master claim directly, and survives going back to an older version", async () => {
       expect((await claim(master, "m_kavya")).status).toBe(200);
       expect(holderOf("m_harish")).toBeUndefined();

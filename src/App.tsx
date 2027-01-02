@@ -469,6 +469,13 @@ export function App() {
                 );
               })
             }
+            onRemoveClaim={(memberId) =>
+              runAction(async () => {
+                const res = await api.removeClaim(session.familyCode, memberId);
+                setState(res.state);
+                showToast(`Claim taken back from ${res.user.displayName}.`);
+              })
+            }
             onUpdateMember={(memberId, patch) =>
               runAction(async () => {
                 const res = await api.updateMember(

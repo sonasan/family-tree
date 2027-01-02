@@ -828,6 +828,21 @@ export class FamilyStore {
     this.markClaimedMembers(family);
   }
 
+  /** Takes a profile back from whoever claimed it. What they already changed on it stays. */
+  removeClaim(family: FamilyTreeRecord, master: FamilyUser, memberId: string): FamilyUser {
+    if (master.role !== "master") {
+      throw new StoreError("Only Kula Pramukh (Family Master) can take back a claim.", 403);
+    }
+    const holder = family.users.find((u) => u.claimedMemberId === memberId);
+    if (!holder) {
+      throw new StoreError("Nobody has claimed this profile.", 404);
+    }
+    holder.claimedMemberId = undefined;
+    this.markClaimedMembers(family);
+    this.persist();
+    return holder;
+  }
+
   /** The accounts decide who has which profile. The tree only repeats it for display. */
   private markClaimedMembers(family: FamilyTreeRecord): void {
     for (const member of family.members) {

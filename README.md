@@ -20,7 +20,7 @@ An all-3D interactive **Gujarati Banyan Treehouse Village (*Vata Vriksha*)** mul
   - Patola silk & sandstone haveli palette (marigold gold `#D4942A`, sindoor crimson `#9E2A2B`, royal velvet indigo `#140D19`, warm parchment `#FAF3E6`, peacock teal `#1F6E6C`) with `Cinzel`, `Cormorant Garamond`, `Plus Jakarta Sans`, and `Noto Serif Gujarati` (`સમાજ`).
   - **Kula Pramukh** (`કુળ પ્રમુખ` · *Family Master*): Full stewardship—approves/rejects proposals, manages member roles, toggles strict approval mode, and restores any previous version.
   - **Vansha Lekhak** (`વંશ લેખક` · *Editor*): Can add and link family members directly, or submit through the approval queue when Strict Approval Mode is enabled.
-  - **Sadasya** (`સદસ્ય` · *Member · Read-Only*): Explore 2D & 3D views, claim their own personal profile (a Kula Pramukh approves the claim) and then update it directly, and submit relative additions/edits for Kula Pramukh approval.
+  - **Sadasya** (`સદસ્ય` · *Member · Read-Only*): Explore 2D & 3D views, claim their own personal profile (a Kula Pramukh approves the claim and can take it back) and then update it directly, and submit relative additions/edits for Kula Pramukh approval.
 - **Real-Time Multiplayer & Version Control:**
   - Live updates and active viewer/editor presence across browser tabs via **Server-Sent Events (SSE)**.
   - Every direct or approved mutation creates an immutable version snapshot (`v1`, `v2`, ...) with author, timestamp, summary, diff pills (`+Added`, `~Modified`, `-Removed`), and safe non-destructive rollback.

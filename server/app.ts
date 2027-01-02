@@ -467,6 +467,20 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
+  app.delete("/api/families/:code/members/:memberId/claim", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      const holder = store.removeClaim(family, user, req.params.memberId);
+      broadcastState(family.code, "tree_updated");
+      res.json({
+        user: holder,
+        state: store.toPublicState(family, sse.getPresence(family.code))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.patch("/api/families/:code/users/:userId/role", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);

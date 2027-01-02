@@ -259,6 +259,14 @@ export const api = {
     );
   },
 
+  /** Gives back the account that had the profile. */
+  removeClaim(code: string, memberId: string) {
+    return request<{ user: FamilyUser; state: PublicFamilyState }>(
+      `/api/families/${encodeURIComponent(code)}/members/${encodeURIComponent(memberId)}/claim`,
+      { method: "DELETE" }
+    );
+  },
+
   updateUserRole(code: string, userId: string, role: Role) {
     return request<{ updatedUser: FamilyUser; state: PublicFamilyState }>(
       `/api/families/${encodeURIComponent(code)}/users/${encodeURIComponent(userId)}/role`,
