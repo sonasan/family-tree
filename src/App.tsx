@@ -679,6 +679,16 @@ export function App() {
               showToast(`Updated role for ${res.updatedUser.displayName}.`);
             })
           }
+          onChangePassword={async (currentPassword, newPassword) => {
+            let changed = false;
+            await runAction(async () => {
+              const res = await api.changePassword({ currentPassword, newPassword });
+              setState(res.state);
+              changed = true;
+              showToast("Password changed. Your other devices have been logged out.");
+            });
+            return changed;
+          }}
         />
       )}
 

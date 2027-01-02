@@ -510,6 +510,20 @@ export class FamilyStore {
     return this.setPassword(family, user!, input.password);
   }
 
+  changePassword(
+    family: FamilyTreeRecord,
+    user: FamilyUser,
+    input: { currentPassword: string; newPassword: string }
+  ): NewSession {
+    const stored = family.credentials[user.id]?.passwordHash ?? "";
+    this.checkSecret(
+      `password:${family.code}:${user.id}`,
+      () => verifyPassword(asText(input.currentPassword), stored),
+      "Your current password is not right."
+    );
+    return this.setPassword(family, user, input.newPassword);
+  }
+
   canApplyDirectly(family: FamilyTreeRecord, user: FamilyUser, action: ProposalAction): boolean {
     if (user.role === "master") return true;
     if (user.role === "editor") {

@@ -164,6 +164,22 @@ describe("accounts and logging in", () => {
       later(16 * 60 * 1000);
       expect((await logIn(app(), CODE, FOUNDER, PASSWORD)).status).toBe(200);
     });
+
+    it("can be changed with the current one, which logs out other devices", async () => {
+      const other = cookieOf(await logIn(app(), CODE, FOUNDER, PASSWORD));
+      const change = (currentPassword: string, newPassword: string) =>
+        request(app())
+          .post("/api/session/password")
+          .set("Cookie", master)
+          .send({ currentPassword, newPassword });
+      expect((await change("not-it-at-all", "my-new-password")).status).toBe(403);
+      expect((await change(PASSWORD, "short")).status).toBe(400);
+      const changed = await change(PASSWORD, "my-new-password");
+      expect(changed.status).toBe(200);
+      expect(await whoAmI(cookieOf(changed))).not.toBeNull();
+      expect(await whoAmI(other)).toBeNull();
+      expect((await logIn(app(), CODE, FOUNDER, PASSWORD)).status).toBe(403);
+    });
   });
 
   describe("families saved before accounts had passwords", () => {

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { Check, Copy, Settings, Shield, X } from "lucide-react";
-import { ROLE_META, type FamilyUser, type PublicFamilyState, type Role } from "../../shared/types.js";
+import { Check, Copy, KeyRound, Settings, Shield, X } from "lucide-react";
+import { MIN_PASSWORD_LENGTH, ROLE_META, type FamilyUser, type PublicFamilyState, type Role } from "../../shared/types.js";
 import { RoleBadge } from "./HeritageOrnaments.js";
 
 interface SettingsModalProps {
@@ -9,16 +9,24 @@ interface SettingsModalProps {
   onClose: () => void;
   onToggleEditorApproval: (requireApproval: boolean) => Promise<void>;
   onChangeUserRole: (userId: string, role: Role) => Promise<void>;
+  /** Gives back whether the password was changed. */
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
 }
+
+const passwordInputClass =
+  "w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3 py-2 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]";
 
 export function SettingsModal({
   state,
   currentUser,
   onClose,
   onToggleEditorApproval,
-  onChangeUserRole
+  onChangeUserRole,
+  onChangePassword
 }: SettingsModalProps) {
   const [copied, setCopied] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const isMaster = currentUser.role === "master";
 
@@ -29,6 +37,19 @@ export function SettingsModal({
       setTimeout(() => setCopied(false), 1800);
     } catch {
       // ignore
+    }
+  };
+
+  const submitPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      if (await onChangePassword(currentPassword, newPassword)) {
+        setCurrentPassword("");
+        setNewPassword("");
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -107,6 +128,50 @@ export function SettingsModal({
               />
             </button>
           </div>
+
+          {/* Own password */}
+          <form
+            onSubmit={submitPassword}
+            className="rounded-xl bg-[#251830] border border-[#D4942A]/30 p-4 space-y-3"
+          >
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-[#FAF3E6]">
+              <KeyRound className="w-4 h-4 text-[#F0B94B]" />
+              Change My Password
+            </div>
+            <input type="hidden" autoComplete="username" value={currentUser.displayName} readOnly />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="text-xs text-[#E6C687]/80 space-y-1">
+                <span>Current password</span>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className={passwordInputClass}
+                />
+              </label>
+              <label className="text-xs text-[#E6C687]/80 space-y-1">
+                <span>New password (at least {MIN_PASSWORD_LENGTH} characters)</span>
+                <input
+                  type="password"
+                  required
+                  minLength={MIN_PASSWORD_LENGTH}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className={passwordInputClass}
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-lg bg-[#D4942A]/20 hover:bg-[#D4942A]/30 border border-[#D4942A]/50 px-3.5 py-2 text-xs font-semibold text-[#F5CE75] cursor-pointer disabled:opacity-45"
+            >
+              Change Password
+            </button>
+          </form>
 
           {/* Member Roles List */}
           <div>

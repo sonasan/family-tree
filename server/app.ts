@@ -124,6 +124,17 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
+  app.post("/api/session/password", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req));
+      const changed = store.changePassword(family, user, req.body ?? {});
+      sendSession(req, res, changed);
+      sse.closeUser(family.code, user.id);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.get("/api/families/:code", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);

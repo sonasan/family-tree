@@ -89,6 +89,10 @@ export const api = {
     return request<{ ok: true }>("/api/session", { method: "DELETE" });
   },
 
+  changePassword(payload: { currentPassword: string; newPassword: string }) {
+    return request<LoggedIn>("/api/session/password", { method: "POST", body: payload });
+  },
+
   updateSettings(
     code: string,
     patch: {
