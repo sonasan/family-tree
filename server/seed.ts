@@ -22,7 +22,7 @@ export function createSeedFamily(): FamilyTreeRecord {
 
   const mainSubTree: SubTree = {
     id: "main",
-    name: "Desai–Patel Parivar",
+    name: "Desai–Patel Family",
     gujaratiName: "દેસાઈ–પટેલ પરિવાર",
     ancestralGam: "Charotar · Anand, Gujarat",
     accentColor: "#D4942A",
@@ -31,7 +31,7 @@ export function createSeedFamily(): FamilyTreeRecord {
 
   const mehtaSubTree: SubTree = {
     id: "mehta-vadodara",
-    name: "Mehta Parivar",
+    name: "Mehta Family",
     gujaratiName: "મહેતા પરિવાર",
     ancestralGam: "Vadodara, Gujarat",
     accentColor: "#1F6E6C",
@@ -43,7 +43,7 @@ export function createSeedFamily(): FamilyTreeRecord {
 
   const desaiSubTree: SubTree = {
     id: "desai-surat",
-    name: "Desai Parivar",
+    name: "Desai Family",
     gujaratiName: "દેસાઈ પરિવાર",
     ancestralGam: "Surat, Gujarat",
     accentColor: "#8B2C5D",
@@ -68,7 +68,7 @@ export function createSeedFamily(): FamilyTreeRecord {
       profession: "Cotton & Spice Merchant",
       birthPlace: "Anand, Gujarat",
       currentCity: "Anand, Gujarat",
-      bio: "Patriarch of the Charotar branch. Founded the family's cotton and spice trading house near Anand station and built the ancestral haveli in 1954.",
+      bio: "Patriarch of the Charotar branch. Founded the family's cotton and spice trading house near Anand station and built the ancestral home in 1954.",
       generation: 1,
       avatarColor: "#D4942A",
       parentIds: [],
@@ -128,7 +128,7 @@ export function createSeedFamily(): FamilyTreeRecord {
       birthDate: "1954-02-27",
       birthPlace: "Vadodara, Gujarat",
       currentCity: "Ahmedabad, Gujarat",
-      bio: "Classical vocalist trained in Vadodara and curator of the family's archival photo albums. Connects the Patel tree to her maternal Mehta Parivar in Vadodara.",
+      bio: "Classical vocalist trained in Vadodara and curator of the family's archival photo albums. Connects the Patel tree to her maternal Mehta Family in Vadodara.",
       generation: 2,
       avatarColor: "#6B2D5C",
       parentIds: [],
@@ -164,7 +164,7 @@ export function createSeedFamily(): FamilyTreeRecord {
       birthDate: "1952-05-21",
       birthPlace: "Surat, Gujarat",
       currentCity: "Surat, Gujarat",
-      bio: "Textile entrepreneur in Surat with roots in Navsari. Bridges the Desai Parivar of Surat into the Samaj Banyan Grove.",
+      bio: "Textile entrepreneur in Surat with roots in Navsari. Bridges the Desai Family of Surat to the wider family.",
       generation: 2,
       avatarColor: "#2F4858",
       parentIds: [],
@@ -199,7 +199,7 @@ export function createSeedFamily(): FamilyTreeRecord {
       birthDate: "1962-01-19",
       birthPlace: "Rajkot, Gujarat",
       currentCity: "London, UK",
-      bio: "Schoolteacher in London and organizer of the annual Samaj Navratri Garba night.",
+      bio: "Schoolteacher in London and organizer of the annual community Navratri Garba night.",
       generation: 2,
       avatarColor: "#4A6B4E",
       parentIds: [],
@@ -365,7 +365,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     }
   ];
 
-  // Sub-Tree 1: Mehta Parivar (Vadodara · Kokilaben's maternal family / Mosal)
+  // Sub-Tree 1: Mehta Family (Vadodara · Kokilaben's maternal family)
   const mehtaMembers: MemberNode[] = [
     {
       id: "m_narendra",
@@ -460,7 +460,7 @@ export function createSeedFamily(): FamilyTreeRecord {
     }
   ];
 
-  // Sub-Tree 2: Desai Parivar (Surat · Rajeshbhai's branch / Sasural)
+  // Sub-Tree 2: Desai Family (Surat · Rajeshbhai's branch)
   const desaiMembers: MemberNode[] = [
     {
       id: "m_mohan",
@@ -542,11 +542,11 @@ export function createSeedFamily(): FamilyTreeRecord {
 
   return {
     code: DEMO_FAMILY_CODE,
-    name: "Desai–Patel Samaj Grove",
-    subNote: "Samaj · સમાજ",
+    name: "Desai–Patel Family",
+    subNote: "",
     ancestralGam: "Charotar · Anand, Vadodara & Surat",
     description:
-      "Sample 3-tree Gujarati Banyan Grove connecting the Desai–Patel Parivar (Anand) with the Mehta Parivar (Vadodara) and Desai Parivar (Surat) via glowing skybridges.",
+      "Sample family with 3 connected trees, linking the Desai–Patel Family (Anand) with the Mehta Family (Vadodara) and Desai Family (Surat).",
     isSample: true,
     requireApprovalForEditors: false,
     createdAt: t1,
@@ -611,7 +611,7 @@ export function createSeedFamily(): FamilyTreeRecord {
         authorName: "Harishbhai Patel",
         authorRole: "master",
         timestamp: t1,
-        summary: "Founding chronicle — Anand Desai–Patel Generations 1 & 2",
+        summary: "Started the tree — Anand Desai–Patel Generations 1 & 2",
         diff: computeMemberDiff([], gen1And2),
         snapshot: structuredClone(gen1And2),
         subTreesSnapshot: structuredClone([mainSubTree])

@@ -98,9 +98,9 @@ describe("2D family chart", () => {
     const seed = createSeedFamily();
     const chart = computeFamilyChart(seed.members, seed.subTrees);
     const copy = chart.repeats.find((r) => r.member.id === "m_kokila")!;
-    expect([copy.subTreeId, copy.where]).toEqual(["mehta-vadodara", "In Desai–Patel Parivar"]);
+    expect([copy.subTreeId, copy.where]).toEqual(["mehta-vadodara", "In Desai–Patel Family"]);
     const [pointer] = chart.nodeById.get("m_kokila")!.parentsElsewhere;
-    expect(pointer.label).toBe("Mehta Parivar");
+    expect(pointer.label).toBe("Mehta Family");
     expect(pointer.parents.map((p) => p.id)).toEqual(["m_narendra", "m_saroj"]);
   });
 

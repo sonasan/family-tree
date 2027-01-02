@@ -11,16 +11,16 @@ import {
 export const SUPER_FAMILY_CODE = "SAMAJ-500";
 
 const SUBTREE_TEMPLATES = [
-  { id: "main", name: "Patel Grand Parivar", guj: "પટેલ મહા પરિવાર", gam: "Anand, Gujarat", accent: "#D4942A", surname: "Patel" },
-  { id: "mehta-baroda", name: "Mehta Parivar", guj: "મહેતા પરિવાર", gam: "Vadodara, Gujarat", accent: "#1F6E6C", surname: "Mehta" },
-  { id: "desai-surat", name: "Desai Parivar", guj: "દેસાઈ પરિવાર", gam: "Surat, Gujarat", accent: "#8B2C5D", surname: "Desai" },
-  { id: "shah-ahmedabad", name: "Shah Parivar", guj: "શાહ પરિવાર", gam: "Ahmedabad, Gujarat", accent: "#B84A27", surname: "Shah" },
-  { id: "amin-nadiad", name: "Amin Parivar", guj: "અમીન પરિવાર", gam: "Nadiad, Gujarat", accent: "#9E2A2B", surname: "Amin" },
-  { id: "parekh-rajkot", name: "Parekh Parivar", guj: "પારેખ પરિવાર", gam: "Rajkot, Gujarat", accent: "#3A6B4C", surname: "Parekh" },
-  { id: "joshi-bhavnagar", name: "Joshi Parivar", guj: "જોશી પરિવાર", gam: "Bhavnagar, Gujarat", accent: "#2F4858", surname: "Joshi" },
-  { id: "trivedi-navsari", name: "Trivedi Parivar", guj: "ત્રિવેદી પરિવાર", gam: "Navsari, Gujarat", accent: "#7A5C2E", surname: "Trivedi" },
-  { id: "bhatt-jamnagar", name: "Bhatt Parivar", guj: "ભટ્ટ પરિવાર", gam: "Jamnagar, Gujarat", accent: "#6B2D5C", surname: "Bhatt" },
-  { id: "kothari-bharuch", name: "Kothari Parivar", guj: "કોઠારી પરિવાર", gam: "Bharuch, Gujarat", accent: "#C97E1F", surname: "Kothari" }
+  { id: "main", name: "Patel Family", guj: "પટેલ મહા પરિવાર", gam: "Anand, Gujarat", accent: "#D4942A", surname: "Patel" },
+  { id: "mehta-baroda", name: "Mehta Family", guj: "મહેતા પરિવાર", gam: "Vadodara, Gujarat", accent: "#1F6E6C", surname: "Mehta" },
+  { id: "desai-surat", name: "Desai Family", guj: "દેસાઈ પરિવાર", gam: "Surat, Gujarat", accent: "#8B2C5D", surname: "Desai" },
+  { id: "shah-ahmedabad", name: "Shah Family", guj: "શાહ પરિવાર", gam: "Ahmedabad, Gujarat", accent: "#B84A27", surname: "Shah" },
+  { id: "amin-nadiad", name: "Amin Family", guj: "અમીન પરિવાર", gam: "Nadiad, Gujarat", accent: "#9E2A2B", surname: "Amin" },
+  { id: "parekh-rajkot", name: "Parekh Family", guj: "પારેખ પરિવાર", gam: "Rajkot, Gujarat", accent: "#3A6B4C", surname: "Parekh" },
+  { id: "joshi-bhavnagar", name: "Joshi Family", guj: "જોશી પરિવાર", gam: "Bhavnagar, Gujarat", accent: "#2F4858", surname: "Joshi" },
+  { id: "trivedi-navsari", name: "Trivedi Family", guj: "ત્રિવેદી પરિવાર", gam: "Navsari, Gujarat", accent: "#7A5C2E", surname: "Trivedi" },
+  { id: "bhatt-jamnagar", name: "Bhatt Family", guj: "ભટ્ટ પરિવાર", gam: "Jamnagar, Gujarat", accent: "#6B2D5C", surname: "Bhatt" },
+  { id: "kothari-bharuch", name: "Kothari Family", guj: "કોઠારી પરિવાર", gam: "Bharuch, Gujarat", accent: "#C97E1F", surname: "Kothari" }
 ] as const;
 
 const MALE_NAMES = [
@@ -62,7 +62,7 @@ function createPrng(seed: number): () => number {
 }
 
 /**
- * Generates an authentic, deterministic 500-member Gujarati Super-Samaj across
+ * Generates an authentic, deterministic 500-member Gujarati extended family across
  * 10 connected Banyan Sub-Trees spanning 6 generations (1905–2025).
  */
 export function createSuperFamilySeed(): FamilyTreeRecord {
@@ -252,11 +252,11 @@ export function createSuperFamilySeed(): FamilyTreeRecord {
 
   return {
     code: SUPER_FAMILY_CODE,
-    name: "Grand Charotar Super-Samaj",
-    subNote: "Samaj · સમાજ (500-Member Super-Grove)",
-    ancestralGam: "Charotar · 10 Connected Gujarati Parivars",
+    name: "Patel Extended Family",
+    subNote: "",
+    ancestralGam: "Charotar · 10 Connected Gujarati families",
     description:
-      "500-member, 6-generation Super-Family Grove spanning 10 interconnected Banyan trees across Gujarat and the global diaspora. Try the Top-Down Map shot and Day/Night Cycle!",
+      "500 people and 6 generations in 10 connected family trees, across Gujarat and the rest of the world. Try the Top-Down Map shot and Day/Night Cycle!",
     isSample: true,
     requireApprovalForEditors: false,
     createdAt,
@@ -281,7 +281,7 @@ export function createSuperFamilySeed(): FamilyTreeRecord {
         authorName: "Harishbhai Patel",
         authorRole: "master",
         timestamp: createdAt,
-        summary: "Grand Charotar Super-Samaj — 500 members across 10 interconnected Banyan trees",
+        summary: "Created the sample family — 500 people in 10 connected trees",
         diff: { added: ["500 family members across 10 sub-trees"], modified: [], removed: [] },
         snapshot: structuredClone(members),
         subTreesSnapshot: structuredClone(subTrees)
