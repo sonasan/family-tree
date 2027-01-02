@@ -25,7 +25,7 @@ An all-3D interactive **Gujarati Banyan Treehouse Village** multiplayer family t
   - Live updates and active viewer/editor presence across browser tabs via **Server-Sent Events (SSE)**.
   - Every direct or approved mutation creates an immutable version snapshot (`v1`, `v2`, ...) with author, timestamp, summary, diff pills (`+Added`, `~Modified`, `-Removed`), and safe non-destructive rollback. Only a Family Admin can see this history.
 - **Accounts & Create New Tree:**
-  - Sign up with your **Family Code**, name and a password, or create your own private family tree and become its first Family Admin. See [Accounts](#accounts).
+  - Sign up with your full name, **Family Code**, a username and a password, or create your own private family tree and become its first Family Admin. See [Accounts](#accounts).
 
 ---
 
@@ -43,27 +43,28 @@ npm run dev
 
 On first boot, the server seeds a 4-generation sample Gujarati family (**Desai–Patel Family**, spanning Anand, Ahmedabad, Surat, Vadodara, Mumbai, London, and Edison) so you can test every role immediately:
 
-| Role | Demo Name | Family Code | Password |
+| Role | Demo Name | Username | Password |
 | --- | --- | --- | --- |
-| Family Admin | Harishbhai Patel | `SAMAJ-1947` | `samaj-demo` |
-| Editor | Priya Patel | `SAMAJ-1947` | `samaj-demo` |
-| Member (Read-Only + Suggestions) | Aarav Patel | `SAMAJ-1947` | `samaj-demo` |
+| Family Admin | Harishbhai Patel | `demo-admin` | `samaj-demo` |
+| Editor | Priya Patel | `demo-editor` | `samaj-demo` |
+| Member (Read-Only + Suggestions) | Aarav Patel | `demo-member` | `samaj-demo` |
 
 These logins are public, so do not keep real family details in the demo families.
 
-> **Multiplayer test tip:** A browser holds one login at a time, shared by all its tabs. Sign into `SAMAJ-1947` as **Family Admin** in a normal window and as **Member** in a private window to watch live presence, proposal approvals, and version rollbacks sync in real time.
+> **Multiplayer test tip:** A browser holds one login at a time, shared by all its tabs. Log in as `demo-admin` in a normal window and as `demo-member` in a private window to watch live presence, proposal approvals, and version rollbacks sync in real time.
 
 ---
 
 ## Accounts
 
-- **Signing up:** Anyone with the Family Code can create an account. Every new account is a normal member; only the person who creates a family starts as its Family Admin.
+- **Logging in** takes a username and a password. Usernames are unique across all families, and capital letters do not matter. Only Family Admins can see other people's usernames.
+- **Signing up** takes a full name, the Family Code, a username and a password. Anyone with the Family Code can create an account. Every new account is a normal member; only the person who creates a family starts as its Family Admin.
 - **Roles:** Only a Family Admin can change them, under Settings, and can make others Family Admin too.
 - **Unlinking an account from a person:** A Family Admin can do this under Settings or on the person's profile. Both the account and the person stay.
 - **Removing an account:** A Family Admin can do this under Settings. The person is logged out at once, while their place in the tree and their past changes stay. Anyone who has the Family Code can still sign up again as a new member.
 - **Forgotten passwords:** A Family Admin makes a one-time password link under Settings and sends it to the person. It lasts 3 days.
 - **If the only Family Admin is locked out:** On a computer with the project and its `.env.local`, run `npm run reset-link -- PATEL-2026 "Kush Patel" https://your-site.example` and open the link. For a family kept in the local file, stop the app first and start it again afterwards.
-- **Families from before passwords:** Each existing Family Admin chooses "Set a password with your Admin PIN" on the login page once. Everyone else needs a password link from them. Editor PINs are gone.
+- **Families from before passwords:** Each existing Family Admin chooses "Set a password with your Admin PIN" on the login page once, and picks a username there. Everyone else needs a password link from them. Editor PINs are gone.
 - **Logins** last 30 days in a cookie that page scripts cannot read. Passwords are stored hashed, and 10 wrong tries lock an account's login for 15 minutes. Serve the site over HTTPS.
 - **Email** is not used. To add it later, give `UserCredentials` in `shared/types.ts` an email field and send the same password links by email.
 
@@ -101,4 +102,4 @@ npm start          # Serve production build (API + static frontend)
 - **500+ Member Super-Grove Scale, Interconnected Root Network & Top-Down Map:** GPU-instanced 3D rendering, radial terraced canopy layout, expanding concentric grove rings, luminous interconnected surface roots linking every companion tree back to the central Root Heart, and a one-click **Top-Down Map** aerial camera shot.
 - **Pre-Seeded Demos:**
   - `SAMAJ-1947` — Cozy 3-tree, 25-member **Desai–Patel Family**.
-  - `SAMAJ-500` — Flagship 10-tree, 500-member, 6-generation **Patel Extended Family** (log in as Harishbhai Patel).
+  - `SAMAJ-500` — Flagship 10-tree, 500-member, 6-generation **Patel Extended Family** (log in as `demo-500`).
