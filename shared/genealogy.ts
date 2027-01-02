@@ -17,6 +17,7 @@ import {
   type TreeEdge,
   type VersionDiff
 } from "./types.js";
+import { computeFamilyChart, withDerivedGenerations } from "./familyChart.js";
 
 const CARD_SPACING_X = 270;
 const SPOUSE_SPACING_X = 235;
@@ -49,6 +50,12 @@ export function formatLifeSpan(member: MemberNode): string {
   if (birthYear) return `b. ${birthYear}`;
   if (pass) return `d. ${pass}`;
   return "Year not listed";
+}
+
+/** For pick lists: the years tell apart people who share a name */
+export function nameWithYears(member: MemberNode): string {
+  const known = extractBirthYear(member.birthDate) || member.passedYear || member.deathYear;
+  return known ? `${member.fullName} (${formatLifeSpan(member)})` : member.fullName;
 }
 
 function hashSeed(str: string): number {
@@ -154,7 +161,11 @@ interface LocalSubTreeLayout {
  * Scales seamlessly from small 4-person trees to 80+ member super-trees by switching
  * dense generations (> 8 members) into radial terraced Banyan canopy rings!
  */
-function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]): LocalSubTreeLayout {
+function computeLocalSubTreeLayout(
+  subTree: SubTree,
+  treeMembers: MemberNode[],
+  chartX: (memberId: string) => number
+): LocalSubTreeLayout {
   if (treeMembers.length === 0) {
     return { subTree, nodes: [], radius: 7, height: 8, minGen: 1 };
   }
@@ -164,7 +175,6 @@ function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]):
   const totalGens = generations.length;
   const minGen = generations[0] ?? 1;
 
-  const placedX = new Map<string, number>();
   const localNodes: LayoutNode[] = [];
 
   generations.forEach((gen, genIdx) => {
@@ -186,33 +196,9 @@ function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]):
       units.push(unit);
     }
 
-    const unitAnchor = (unit: MemberNode[]): number => {
-      const parentXs: number[] = [];
-      for (const m of unit) {
-        for (const pid of m.parentIds) {
-          const px = placedX.get(pid);
-          if (px !== undefined) parentXs.push(px);
-        }
-      }
-      if (parentXs.length > 0) {
-        return parentXs.reduce((a, b) => a + b, 0) / parentXs.length;
-      }
-      return Number.POSITIVE_INFINITY;
-    };
-
-    units.sort((a, b) => {
-      const ax = unitAnchor(a);
-      const bx = unitAnchor(b);
-      if (ax !== bx) {
-        if (!Number.isFinite(ax)) return 1;
-        if (!Number.isFinite(bx)) return -1;
-        return ax - bx;
-      }
-      const aYear = extractBirthYear(a[0].birthDate) ?? "9999";
-      const bYear = extractBirthYear(b[0].birthDate) ?? "9999";
-      if (aYear !== bYear) return aYear.localeCompare(bYear);
-      return a[0].fullName.localeCompare(b[0].fullName);
-    });
+    // The 2D chart decides who stands next to whom.
+    for (const unit of units) unit.sort((a, b) => chartX(a.id) - chartX(b.id));
+    units.sort((a, b) => chartX(a[0].id) - chartX(b[0].id));
 
     const y2d = (totalGens - 1 - genIdx) * GEN_SPACING_Y;
     const baseY3d = -0.4 + genIdx * 5.2;
@@ -236,7 +222,6 @@ function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]):
           const x3d = Math.cos(angle) * ringRadius;
           const z3d = Math.sin(angle) * ringRadius;
           const x2d = x3d / 0.022;
-          placedX.set(member.id, x2d);
 
           localNodes.push({
             member,
@@ -286,7 +271,6 @@ function computeLocalSubTreeLayout(subTree: SubTree, treeMembers: MemberNode[]):
 
     orderedMembers.forEach((member, idx) => {
       const x2d = memberXs[idx];
-      placedX.set(member.id, x2d);
 
       const x3d = x2d * 0.022;
       const norm = x2d / (maxAbsX + 260);
@@ -351,7 +335,7 @@ export function computeTreeLayout(
 
   const defaultMain: SubTree = {
     id: "main",
-    name: "Main Parivar",
+    name: "Main Family",
     ancestralGam: "Gujarat",
     accentColor: "#D4942A",
     createdAt: new Date(0).toISOString()
@@ -369,8 +353,10 @@ export function computeTreeLayout(
     membersByTree.get(tid)!.push(m);
   }
 
+  const chart = computeFamilyChart(members, subTrees);
+  const chartX = (id: string) => chart.nodeById.get(id)?.x ?? 0;
   const localLayouts = subTrees.map((st) =>
-    computeLocalSubTreeLayout(st, membersByTree.get(st.id) ?? [])
+    computeLocalSubTreeLayout(st, membersByTree.get(st.id) ?? [], chartX)
   );
   const mainLocal = localLayouts[0];
   const secondaryLocals = localLayouts.slice(1);
@@ -566,7 +552,6 @@ export function computeFamilyInsights(
   subTrees: SubTree[],
   referenceDate = new Date()
 ): FamilyInsights {
-  const generations = new Set(members.map((m) => m.generation));
   let ancestorCount = 0;
   const gamCounts = new Map<string, number>();
   const cityCounts = new Map<string, number>();
@@ -653,7 +638,6 @@ export function computeFamilyInsights(
   return {
     totalMembers: members.length,
     totalSubTrees: subTrees.length,
-    generationsCount: generations.size,
     livingCount: members.length - ancestorCount,
     ancestorCount,
     topGams: sortCounts(gamCounts),
@@ -837,17 +821,30 @@ function makeId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+interface ActionResult {
+  members: MemberNode[];
+  subTrees: SubTree[];
+  createdMemberId?: string;
+  createdSubTreeId?: string;
+}
+
+/** Applies a change, then works every generation out again from the relationships. */
 export function applyProposalAction(
   members: MemberNode[],
   action: ProposalAction,
   actorName: string,
   subTrees: SubTree[] = []
-): {
-  members: MemberNode[];
-  subTrees: SubTree[];
-  createdMemberId?: string;
-  createdSubTreeId?: string;
-} {
+): ActionResult {
+  const result = applyAction(members, action, actorName, subTrees);
+  return { ...result, members: withDerivedGenerations(result.members) };
+}
+
+function applyAction(
+  members: MemberNode[],
+  action: ProposalAction,
+  actorName: string,
+  subTrees: SubTree[]
+): ActionResult {
   const now = new Date().toISOString();
   let nextMembers = members.map((m) => ({
     ...m,
@@ -1093,7 +1090,9 @@ export function computeMemberDiff(prev: MemberNode[], next: MemberNode[]): Versi
           profession: n.profession,
           bio: n.bio,
           avatar: n.avatar,
-          generation: n.generation,
+          photo: n.photo || undefined,
+          // generation is left out: it follows from the links, so adding one
+          // ancestor would otherwise list the whole family as modified
           avatarColor: n.avatarColor,
           parentIds: [...n.parentIds].sort(),
           spouseIds: [...n.spouseIds].sort(),

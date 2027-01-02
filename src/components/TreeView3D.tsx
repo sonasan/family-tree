@@ -538,6 +538,9 @@ export function TreeView3D({
   autoRotateRef.current = autoRotate;
   const timeOfDayRef = useRef<TimeOfDay>(timeOfDay);
   timeOfDayRef.current = timeOfDay;
+  // The parent passes a new function on every render, which must not rebuild the whole scene.
+  const onSelectMemberRef = useRef(onSelectMember);
+  onSelectMemberRef.current = onSelectMember;
 
   // Smooth camera transition target
   const camGoalRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
@@ -1213,7 +1216,7 @@ export function TreeView3D({
     const onPointerUp = (ev: PointerEvent) => {
       if (Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y) > 6) return;
       const hitId = getHitMemberId(ev);
-      if (hitId) onSelectMember(hitId);
+      if (hitId) onSelectMemberRef.current(hitId);
     };
     const onPointerMove = (ev: PointerEvent) => {
       const hitId = getHitMemberId(ev);
@@ -1442,8 +1445,7 @@ export function TreeView3D({
     focusedSubTreeId,
     claimedMemberId,
     highlightedIds,
-    matchingIds,
-    onSelectMember
+    matchingIds
   ]);
 
   const timeModes: { id: TimeOfDay; label: string; icon: React.ReactNode }[] = [
@@ -1543,10 +1545,10 @@ export function TreeView3D({
           type="button"
           onClick={handleResetView}
           className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-[#F5CE75] hover:bg-white/10 transition cursor-pointer"
-          title="Frame entire Banyan Grove"
+          title="Show all trees"
         >
           <Compass className="w-3.5 h-3.5" />
-          Whole Grove
+          All Trees
         </button>
 
         <button
