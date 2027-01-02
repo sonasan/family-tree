@@ -112,6 +112,7 @@ export function SettingsModal({
               <p className="text-xs text-[#E6C687]/75 mt-1 leading-relaxed">
                 When enabled, even <strong>Editors</strong> must submit edits and
                 new relative links through the Approval Queue before merging into the main tree.
+                Everyone can still update the profile they claimed.
               </p>
             </div>
             <button

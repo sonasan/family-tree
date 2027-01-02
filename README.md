@@ -19,7 +19,7 @@ An all-3D interactive **Gujarati Banyan Treehouse Village** multiplayer family t
 - **Old Gujarati Cultural Theme & Roles:**
   - Patola silk & sandstone haveli palette (marigold gold `#D4942A`, sindoor crimson `#9E2A2B`, royal velvet indigo `#140D19`, warm parchment `#FAF3E6`, peacock teal `#1F6E6C`) with `Cinzel`, `Cormorant Garamond`, `Plus Jakarta Sans`, and `Noto Serif Gujarati` (`સમાજ`).
   - **Family Admin**: Full control—approves/rejects proposals, manages member roles, toggles strict approval mode, and restores any previous version.
-  - **Editor**: Can add and link family members directly, or submit through the approval queue when Strict Approval Mode is enabled.
+  - **Editor**: Can add and link family members directly, or submit through the approval queue when Strict Approval Mode is enabled. Their own claimed profile never needs approval.
   - **Member**: Explore 2D & 3D views, claim their own personal profile (a Family Admin approves the claim and can unlink the account again) and then update it directly, and submit relative additions/edits for Family Admin approval.
 - **Real-Time Multiplayer & Version Control:**
   - Live updates and active viewer/editor presence across browser tabs via **Server-Sent Events (SSE)**.

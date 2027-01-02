@@ -40,6 +40,25 @@ const RESET_LINK_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_NAME_LENGTH = 80;
 const MAX_PASSWORD_LENGTH = 200;
+/** What people may change on their own profile without approval. Family links are not included. */
+const PERSONAL_FIELDS = new Set([
+  "fullName",
+  "gujaratiName",
+  "nickname",
+  "gender",
+  "birthDate",
+  "birthPlace",
+  "currentCity",
+  "deathYear",
+  "passedYear",
+  "isDeceased",
+  "anniversary",
+  "profession",
+  "bio",
+  "avatar",
+  "avatarColor",
+  "photo"
+]);
 
 export class StoreError extends Error {
   status: number;
@@ -488,18 +507,13 @@ export abstract class FamilyStore {
 
   canApplyDirectly(family: FamilyTreeRecord, user: FamilyUser, action: ProposalAction): boolean {
     if (user.role === "master") return true;
-    if (user.role === "editor") {
-      return !family.requireApprovalForEditors;
-    }
-    if (
-      user.role === "member" &&
+    if (user.role === "editor" && !family.requireApprovalForEditors) return true;
+    return (
       action.type === "update_member" &&
-      user.claimedMemberId &&
-      user.claimedMemberId === action.payload.memberId
-    ) {
-      return true;
-    }
-    return false;
+      Boolean(user.claimedMemberId) &&
+      user.claimedMemberId === action.payload.memberId &&
+      Object.keys(action.payload.patch).every((field) => PERSONAL_FIELDS.has(field))
+    );
   }
 
   private appendVersion(

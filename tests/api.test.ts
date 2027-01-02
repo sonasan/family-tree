@@ -266,6 +266,47 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     });
   });
 
+  it("lets people update their own claimed profile directly, but not their family links", async () => {
+    const { app } = appBundle;
+    const family = `/api/families/${DEMO_FAMILY_CODE}`;
+    const admin = cookieOf(await logIn(app, DEMO_FAMILY_CODE, "Harishbhai Patel"));
+    await request(app)
+      .patch(`${family}/settings`)
+      .set("Cookie", admin)
+      .send({ requireApprovalForEditors: true });
+
+    for (const [name, role, own] of [
+      ["Kavya Patel", "editor", "m_kavya"],
+      ["Devang Patel", "member", "m_devang"]
+    ]) {
+      const signedUp = await signUp(app, DEMO_FAMILY_CODE, name);
+      const cookie = cookieOf(signedUp);
+      const edit = (memberId: string, patch: object) =>
+        request(app).patch(`${family}/members/${memberId}`).set("Cookie", cookie).send({ patch });
+      await request(app)
+        .patch(`${family}/users/${signedUp.body.session.user.id}/role`)
+        .set("Cookie", admin)
+        .send({ role });
+      expect((await edit(own, { bio: "Not mine yet" })).status).toBe(202);
+      const claim = await request(app).post(`${family}/members/${own}/claim`).set("Cookie", cookie);
+      await request(app)
+        .post(`${family}/proposals/${claim.body.proposal.id}/approve`)
+        .set("Cookie", admin)
+        .send({});
+
+      expect((await edit(own, { bio: "Hello", currentCity: "Surat" })).status).toBe(200);
+      const photo = await request(app)
+        .put(`${family}/members/${own}/photo`)
+        .set("Cookie", cookie)
+        .set("Content-Type", "image/jpeg")
+        .send(Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+      expect(photo.status).toBe(200);
+      expect((await edit("m_kokila", { bio: "Someone else" })).status).toBe(202);
+      expect((await edit(own, { bio: "Hi", parentIds: ["m_kokila"] })).status).toBe(202);
+      expect((await edit(own, { spouseIds: [] })).status).toBe(202);
+    }
+  });
+
   it("supports strict approval toggle for Editors and restores both members and subTrees on Version rollback", async () => {
     const { app } = appBundle;
 
