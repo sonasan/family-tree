@@ -68,7 +68,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     id: "master",
     gujaratiTitle: "Kula Pramukh",
     gujaratiScript: "કુળ પ્રમુખ",
-    englishSubtitle: "Family Master",
+    englishSubtitle: "Family Admin",
     description:
       "Full stewardship: approves edits, manages member roles, restores versions, and controls the Family Code.",
     badgeColor: "#D4942A"
@@ -79,7 +79,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     gujaratiScript: "વંશ લેખક",
     englishSubtitle: "Editor",
     description:
-      "Can add and link family members & sub-trees directly or submit proposals when Master approval mode is enabled.",
+      "Can add and link family members & sub-trees directly or submit proposals when Admin approval mode is enabled.",
     badgeColor: "#1F6E6C"
   },
   member: {
@@ -169,7 +169,7 @@ export interface PublicUser extends FamilyUser {
  */
 export interface UserCredentials {
   passwordHash?: string;
-  /** One-time code from a reset link made by the Family Master. */
+  /** One-time code from a reset link made by the Family Admin. */
   reset?: { codeHash: string; expiresAt: string };
 }
 
@@ -279,7 +279,7 @@ export interface FamilyTreeRecord {
   description: string;
   isSample?: boolean;
   requireApprovalForEditors: boolean;
-  /** Only on families from before passwords: lets each of their masters set a first password. */
+  /** Only on families from before passwords: lets each of their admins set a first password. */
   masterPin?: string;
   createdAt: string;
   subTrees: SubTree[];

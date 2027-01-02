@@ -97,7 +97,7 @@ export function SettingsModal({
             </button>
           </div>
 
-          {/* Master Approval Lock Toggle */}
+          {/* Admin Approval Lock Toggle */}
           <div className="rounded-xl bg-[#251830] border border-[#D4942A]/30 p-4 flex items-start justify-between gap-4">
             <div>
               <div className="flex items-center gap-1.5 text-sm font-semibold text-[#FAF3E6]">
@@ -106,7 +106,7 @@ export function SettingsModal({
               </div>
               <p className="text-xs text-[#E6C687]/75 mt-1 leading-relaxed">
                 When enabled, even <strong>Vansha Lekhak (Editors)</strong> must submit edits and
-                new relative links through the Approval Queue before merging into the master tree.
+                new relative links through the Approval Queue before merging into the main tree.
               </p>
             </div>
             <button

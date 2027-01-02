@@ -92,7 +92,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(rejected.body.proposal.status).toBe("rejected");
   });
 
-  it("supports creating companion Sub-Trees directly as Master and via Approval Queue as Sadasya", async () => {
+  it("supports creating companion Sub-Trees directly as Admin and via Approval Queue as Sadasya", async () => {
     const { app } = appBundle;
 
     const masterRes = await logIn(app, DEMO_FAMILY_CODE, "Harishbhai Patel");
@@ -101,7 +101,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     const memberRes = await logIn(app, DEMO_FAMILY_CODE, "Aarav Patel");
     const memberCookie = cookieOf(memberRes);
 
-    // Master creates a Shah Parivar sub-tree directly -> 201 + version v3
+    // Admin creates a Shah Parivar sub-tree directly -> 201 + version v3
     const masterCreate = await request(app)
       .post(`/api/families/${DEMO_FAMILY_CODE}/subtrees`)
       .set("Cookie", masterCookie)
@@ -129,7 +129,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(masterCreate.body.version.versionNumber).toBe(3);
     expect(masterCreate.body.state.subTrees).toHaveLength(4);
 
-    // Sadasya proposes a Joshi Parivar sub-tree -> 202 pending -> Master approves -> v4
+    // Sadasya proposes a Joshi Parivar sub-tree -> 202 pending -> Admin approves -> v4
     const memberPropose = await request(app)
       .post(`/api/families/${DEMO_FAMILY_CODE}/subtrees`)
       .set("Cookie", memberCookie)
@@ -181,7 +181,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
       aarav = cookieOf(await logIn(appBundle.app, DEMO_FAMILY_CODE, "Aarav Patel"));
     });
 
-    it("lets a member edit the profile only after a master approves the claim", async () => {
+    it("lets a member edit the profile only after an admin approves the claim", async () => {
       const asked = await claim(aarav, "m_aarav");
       expect(asked.status).toBe(202);
       expect(asked.body.proposal.summary).toBe("Aarav Patel says they are Aarav Patel");
@@ -235,7 +235,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
       expect(holderOf("m_kavya")).toBeUndefined();
     });
 
-    it("lets only a master take a claim back, which ends direct editing", async () => {
+    it("lets only an admin take a claim back, which ends direct editing", async () => {
       const takeBack = (cookie: string, memberId = "m_aarav") =>
         request(appBundle.app).delete(`${url}/members/${memberId}/claim`).set("Cookie", cookie);
       expect((await takeBack(master)).status).toBe(404);
@@ -256,7 +256,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
       expect((await claim(aarav, "m_aarav")).status).toBe(202);
     });
 
-    it("lets a master claim directly, and survives going back to an older version", async () => {
+    it("lets an admin claim directly, and survives going back to an older version", async () => {
       expect((await claim(master, "m_kavya")).status).toBe(200);
       expect(holderOf("m_harish")).toBeUndefined();
       const latest = family().versions.at(-1)!;
@@ -287,7 +287,7 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
       .send({ patch: { currentCity: "New York, NY, USA" } });
     expect(editorEdit.status).toBe(202);
 
-    // Master restores tree back to v1 -> restores 8 founding members AND 1 founding subTree!
+    // Admin restores tree back to v1 -> restores 8 founding members AND 1 founding subTree!
     const versionsRes = await request(app)
       .get(`/api/families/${DEMO_FAMILY_CODE}/versions`)
       .set("Cookie", masterCookie);

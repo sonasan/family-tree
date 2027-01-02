@@ -503,7 +503,7 @@ export function createApp(options?: { storePath?: string }) {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
       if (user.role !== "master") {
-        throw new StoreError("Only Kula Pramukh (Family Master) can make password links.", 403);
+        throw new StoreError("Only Kula Pramukh (Family Admin) can make password links.", 403);
       }
       const { user: target, resetCode } = store.createResetCode(family, req.params.userId);
       res.status(201).json({ displayName: target.displayName, resetCode });
@@ -519,7 +519,7 @@ export function createApp(options?: { storePath?: string }) {
       if (!action || !summary) {
         throw new StoreError("Proposal action and summary are required.", 400);
       }
-      // Claims have their own route, which writes the description the master sees.
+      // Claims have their own route, which writes the description the admin sees.
       if ((action as { type: string }).type === "claim_profile") {
         throw new StoreError("Claim a profile from the profile itself.", 400);
       }

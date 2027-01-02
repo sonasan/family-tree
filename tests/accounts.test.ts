@@ -86,7 +86,7 @@ describe("accounts and logging in", () => {
   });
 
   describe("roles", () => {
-    it("lets only masters promote, and a new master can make more masters", async () => {
+    it("lets only admins promote, and a new admin can make more admins", async () => {
       const asha = await signUp(app(), CODE, "Asha Patel");
       const ravi = await signUp(app(), CODE, "Ravi Patel");
       const ashaId = asha.body.session.user.id;
@@ -108,7 +108,7 @@ describe("accounts and logging in", () => {
       expect(again.body.session.user.role).toBe("editor");
     });
 
-    it("always leaves one master", async () => {
+    it("always leaves one admin", async () => {
       expect((await setRole(master, founderId, "member")).status).toBe(400);
     });
   });
@@ -188,7 +188,7 @@ describe("accounts and logging in", () => {
   });
 
   describe("password links", () => {
-    it("are made only by masters, work once and end the old logins", async () => {
+    it("are made only by admins, work once and end the old logins", async () => {
       const asha = await signUp(app(), CODE, "Asha Patel");
       const ashaId = asha.body.session.user.id;
       expect((await makeLink(cookieOf(asha), founderId)).status).toBe(403);
@@ -247,8 +247,8 @@ describe("accounts and logging in", () => {
       bundle = createApp({ storePath });
     });
 
-    it("lets each old master set a password with the PIN once, then drops the PIN", async () => {
-      expect((await logIn(app(), CODE, FOUNDER, "anything")).body.error).toMatch(/Master PIN/);
+    it("lets each old admin set a password with the PIN once, then drops the PIN", async () => {
+      expect((await logIn(app(), CODE, FOUNDER, "anything")).body.error).toMatch(/Admin PIN/);
       expect((await pinLogin(FOUNDER, "0000")).status).toBe(403);
       const first = await pinLogin(FOUNDER, "4321");
       expect(first.status).toBe(200);
@@ -261,7 +261,7 @@ describe("accounts and logging in", () => {
       expect(bundle.store.getFamilyRecord(CODE).masterPin).toBeUndefined();
     });
 
-    it("gives the PIN no power over normal members, who need a link from a master", async () => {
+    it("gives the PIN no power over normal members, who need a link from an admin", async () => {
       expect((await pinLogin("Asha Patel", "4321")).status).toBe(403);
       expect((await pinLogin("Nobody", "4321")).status).toBe(403);
       expect((await signUp(app(), CODE, "Asha Patel")).status).toBe(409);
