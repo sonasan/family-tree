@@ -162,6 +162,13 @@ export function ProfileDrawer({
   };
 
   const isOwnProfile = currentUser.claimedMemberId === member.id;
+  const claimPending = state.proposals.some(
+    (p) =>
+      p.status === "pending" &&
+      p.action.type === "claim_profile" &&
+      p.action.payload.memberId === member.id &&
+      p.submittedByUserId === currentUser.id
+  );
   const claimedByOther =
     Boolean(member.claimedByUserId) && member.claimedByUserId !== currentUser.id;
 
@@ -313,6 +320,10 @@ export function ProfileDrawer({
           ) : claimedByOther ? (
             <span className="text-[11px] text-[#E6C687]/65">
               Profile claimed by a family member
+            </span>
+          ) : claimPending ? (
+            <span className="text-[11px] text-[#F5CE75]">
+              Your claim is waiting for a Kula Pramukh to approve it
             </span>
           ) : (
             <button

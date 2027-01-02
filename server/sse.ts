@@ -50,6 +50,16 @@ export class SseHub {
     this.broadcastPresence(existing.familyCode);
   }
 
+  /** Ends someone's live updates. Browsers that are still logged in reconnect. */
+  closeUser(familyCode: string, userId: string): void {
+    for (const client of [...this.clients.values()]) {
+      if (client.familyCode === familyCode && client.userId === userId) {
+        client.res.end();
+        this.removeClient(client.id);
+      }
+    }
+  }
+
   updatePresence(
     familyCode: string,
     userId: string,

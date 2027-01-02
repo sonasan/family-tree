@@ -5,18 +5,23 @@ import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { randomMedallionColor, type ProposalAction, type RelationType, type Role } from "../shared/types.js";
 import { SseHub } from "./sse.js";
-import { FamilyStore, StoreError } from "./store.js";
+import { FamilyStore, SESSION_DAYS, StoreError, type NewSession } from "./store.js";
+
+const SESSION_COOKIE = "samaj_session";
 
 function extractToken(req: Request): string | undefined {
-  const auth = req.headers.authorization;
-  if (auth && auth.startsWith("Bearer ")) {
-    return auth.slice(7).trim();
-  }
-  const queryToken = req.query.token;
-  if (typeof queryToken === "string" && queryToken.trim()) {
-    return queryToken.trim();
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const [name, value] = part.trim().split("=");
+    if (name === SESSION_COOKIE && value) return value;
   }
   return undefined;
+}
+
+/** Scripts cannot read the cookie, and other sites cannot make the browser send it with changes. */
+function cookieOptions(req: Request) {
+  // Hosts such as Render and Fly.io handle HTTPS themselves and pass it on in this header.
+  const https = req.secure || req.headers["x-forwarded-proto"] === "https";
+  return { httpOnly: true, sameSite: "lax", secure: https, path: "/api" } as const;
 }
 
 export function createApp(options?: { storePath?: string }) {
@@ -33,29 +38,109 @@ export function createApp(options?: { storePath?: string }) {
     sse.broadcast(family.code, event, state);
   };
 
+  const sendSession = (req: Request, res: Response, { token, family, user }: NewSession, status = 200) => {
+    res.cookie(SESSION_COOKIE, token, {
+      ...cookieOptions(req),
+      maxAge: SESSION_DAYS * 24 * 60 * 60 * 1000
+    });
+    res.status(status).json({
+      session: { familyCode: family.code, user },
+      state: store.toPublicState(family, sse.getPresence(family.code))
+    });
+  };
+
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, app: "Family Tree · Samaj", timestamp: new Date().toISOString() });
   });
 
   app.post("/api/families", (req, res, next) => {
     try {
-      const { session, family } = store.createFamily(req.body);
-      res.status(201).json({
-        session,
-        state: store.toPublicState(family, sse.getPresence(family.code))
-      });
+      sendSession(req, res, store.createFamily(req.body ?? {}), 201);
     } catch (err) {
       next(err);
     }
   });
 
-  app.post("/api/families/join", (req, res, next) => {
+  app.post("/api/families/signup", (req, res, next) => {
     try {
-      const { session, family } = store.joinFamily(req.body);
+      const created = store.signUp(req.body ?? {});
+      broadcastState(created.family.code, "tree_updated");
+      sendSession(req, res, created, 201);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/families/login", (req, res, next) => {
+    try {
+      sendSession(req, res, store.logIn(req.body ?? {}));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/families/master-password", (req, res, next) => {
+    try {
+      const changed = store.setMasterPassword(req.body ?? {});
+      broadcastState(changed.family.code, "tree_updated");
+      sendSession(req, res, changed);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/families/reset-password", (req, res, next) => {
+    try {
+      const changed = store.resetPassword(req.body ?? {});
+      sse.closeUser(changed.family.code, changed.user.id);
+      broadcastState(changed.family.code, "tree_updated");
+      sendSession(req, res, changed);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Who is logged in on this browser. Not being logged in is a normal answer, not an error.
+  app.get("/api/session", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req));
       res.json({
-        session,
+        session: { familyCode: family.code, user },
         state: store.toPublicState(family, sse.getPresence(family.code))
       });
+    } catch (err) {
+      if (err instanceof StoreError && err.status === 401) {
+        res.json({ session: null });
+        return;
+      }
+      next(err);
+    }
+  });
+
+  app.delete("/api/session", (req, res, next) => {
+    try {
+      const token = extractToken(req);
+      try {
+        const { family, user } = store.authenticate(token);
+        // Their other devices reconnect by themselves.
+        sse.closeUser(family.code, user.id);
+      } catch {
+        // Already logged out or expired
+      }
+      store.logOut(token);
+      res.clearCookie(SESSION_COOKIE, cookieOptions(req));
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post("/api/session/password", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req));
+      const changed = store.changePassword(family, user, req.body ?? {});
+      sendSession(req, res, changed);
+      sse.closeUser(family.code, user.id);
     } catch (err) {
       next(err);
     }
@@ -208,8 +293,8 @@ export function createApp(options?: { storePath?: string }) {
       const { patch: requested, forceProposal } = req.body.patch
         ? req.body
         : { patch: req.body, forceProposal: false };
-      // Photos only change through the photo routes below, which check the picture.
-      const { photo: _photo, ...patch } = requested;
+      // Photos and claims only change through their own routes, which check them.
+      const { photo: _photo, claimedByUserId: _claim, ...patch } = requested;
       const summary = `Update profile of ${target.fullName}`;
       const action: ProposalAction = {
         type: "update_member",
@@ -267,7 +352,6 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  // Pictures are requested by the browser itself, so the token comes in the URL.
   app.get("/api/families/:code/photos/:photoId", (req, res, next) => {
     try {
       const { family } = store.authenticate(extractToken(req), req.params.code);
@@ -372,10 +456,10 @@ export function createApp(options?: { storePath?: string }) {
   app.post("/api/families/:code/members/:memberId/claim", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
-      const updatedUser = store.claimProfile(family, user, req.params.memberId);
-      broadcastState(family.code, "tree_updated");
-      res.json({
-        user: updatedUser,
+      const result = store.claimProfile(family, user, req.params.memberId);
+      broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
+      res.status(result.applied ? 200 : 202).json({
+        ...result,
         state: store.toPublicState(family, sse.getPresence(family.code))
       });
     } catch (err) {
@@ -401,12 +485,29 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
+  app.post("/api/families/:code/users/:userId/reset-link", (req, res, next) => {
+    try {
+      const { family, user } = store.authenticate(extractToken(req), req.params.code);
+      if (user.role !== "master") {
+        throw new StoreError("Only Kula Pramukh (Family Master) can make password links.", 403);
+      }
+      const { user: target, resetCode } = store.createResetCode(family, req.params.userId);
+      res.status(201).json({ displayName: target.displayName, resetCode });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.post("/api/families/:code/proposals", (req, res, next) => {
     try {
       const { family, user } = store.authenticate(extractToken(req), req.params.code);
       const { action, summary } = req.body as { action: ProposalAction; summary: string };
       if (!action || !summary) {
         throw new StoreError("Proposal action and summary are required.", 400);
+      }
+      // Claims have their own route, which writes the description the master sees.
+      if ((action as { type: string }).type === "claim_profile") {
+        throw new StoreError("Claim a profile from the profile itself.", 400);
       }
       const result = store.executeOrPropose(family, user, action, summary, true);
       broadcastState(family.code, "proposal_updated");

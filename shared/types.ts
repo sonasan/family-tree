@@ -158,6 +158,23 @@ export interface FamilyUser {
   lastSeenAt: string;
 }
 
+/** What the browser sees of an account. `hasPassword` is false until someone sets one. */
+export interface PublicUser extends FamilyUser {
+  hasPassword: boolean;
+}
+
+/**
+ * How someone proves who they are. Only ever kept on the server.
+ * Another way to sign in, such as email, would be a new optional field here.
+ */
+export interface UserCredentials {
+  passwordHash?: string;
+  /** One-time code from a reset link made by the Family Master. */
+  reset?: { codeHash: string; expiresAt: string };
+}
+
+export const MIN_PASSWORD_LENGTH = 8;
+
 export interface CreateMemberPayload {
   member: Omit<MemberNode, "id" | "updatedAt" | "updatedBy"> & { id?: string };
   linkToMemberId?: string;
@@ -216,11 +233,17 @@ export type ProposalAction =
   | { type: "unlink_relation"; payload: RelationPayload }
   | { type: "create_subtree"; payload: CreateSubTreePayload };
 
+/** Someone saying "this person is me". It changes who may edit a profile, not the tree itself. */
+export interface ClaimAction {
+  type: "claim_profile";
+  payload: { memberId: string };
+}
+
 export interface ApprovalProposal {
   id: string;
   status: "pending" | "approved" | "rejected";
   summary: string;
-  action: ProposalAction;
+  action: ProposalAction | ClaimAction;
   submittedByUserId: string;
   submittedByName: string;
   submittedAt: string;
@@ -256,12 +279,14 @@ export interface FamilyTreeRecord {
   description: string;
   isSample?: boolean;
   requireApprovalForEditors: boolean;
-  masterPin: string;
-  editorPin?: string;
+  /** Only on families from before passwords: lets each of their masters set a first password. */
+  masterPin?: string;
   createdAt: string;
   subTrees: SubTree[];
   members: MemberNode[];
   users: FamilyUser[];
+  /** Sign-in details by user id. */
+  credentials: Record<string, UserCredentials>;
   proposals: ApprovalProposal[];
   versions: TreeVersion[];
 }
@@ -283,18 +308,16 @@ export interface PublicFamilyState {
   description: string;
   isSample?: boolean;
   requireApprovalForEditors: boolean;
-  hasEditorPin: boolean;
   createdAt: string;
   subTrees: SubTree[];
   members: MemberNode[];
-  users: FamilyUser[];
+  users: PublicUser[];
   proposals: ApprovalProposal[];
   versions: TreeVersion[];
   presence: PresenceUser[];
 }
 
 export interface SessionInfo {
-  token: string;
   familyCode: string;
   user: FamilyUser;
 }
