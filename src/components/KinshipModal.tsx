@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { ArrowRight, GitBranch, Sparkles, X } from "lucide-react";
-import { findRelationshipPath } from "../../shared/genealogy.js";
+import { findRelationshipPath, nameWithYears } from "../../shared/genealogy.js";
 import type { MemberNode } from "../../shared/types.js";
 
 interface KinshipModalProps {
@@ -52,7 +52,7 @@ export function KinshipModal({ members, onClose, onHighlightPath }: KinshipModal
               >
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.fullName} (Gen {m.generation})
+                    {nameWithYears(m)}
                   </option>
                 ))}
               </select>
@@ -68,7 +68,7 @@ export function KinshipModal({ members, onClose, onHighlightPath }: KinshipModal
               >
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.fullName} (Gen {m.generation})
+                    {nameWithYears(m)}
                   </option>
                 ))}
               </select>

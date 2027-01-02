@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
-import type { ProposalAction, RelationType, Role } from "../shared/types.js";
+import { randomMedallionColor, type ProposalAction, type RelationType, type Role } from "../shared/types.js";
 import { SseHub } from "./sse.js";
 import { FamilyStore, StoreError } from "./store.js";
 
@@ -121,7 +121,7 @@ export function createApp(options?: { storePath?: string }) {
                 currentCity: founderMember.currentCity?.trim() || undefined,
                 bio: founderMember.bio?.trim() || undefined,
                 generation: Number(founderMember.generation) || 1,
-                avatarColor: founderMember.avatarColor || subTree.accentColor || "#1F6E6C",
+                avatarColor: founderMember.avatarColor || randomMedallionColor(),
                 parentIds: [],
                 spouseIds: []
               }
@@ -177,7 +177,7 @@ export function createApp(options?: { storePath?: string }) {
             avatar: member.avatar || undefined,
             bio: member.bio?.trim() || undefined,
             generation: Number(member.generation) || 1,
-            avatarColor: member.avatarColor || "#D4942A",
+            avatarColor: member.avatarColor || randomMedallionColor(),
             parentIds: Array.isArray(member.parentIds) ? member.parentIds : [],
             spouseIds: Array.isArray(member.spouseIds) ? member.spouseIds : []
           },
@@ -205,7 +205,11 @@ export function createApp(options?: { storePath?: string }) {
         throw new StoreError("Member not found.", 404);
       }
 
-      const { patch, forceProposal } = req.body.patch ? req.body : { patch: req.body, forceProposal: false };
+      const { patch: requested, forceProposal } = req.body.patch
+        ? req.body
+        : { patch: req.body, forceProposal: false };
+      // Photos only change through the photo routes below, which check the picture.
+      const { photo: _photo, ...patch } = requested;
       const summary = `Update profile of ${target.fullName}`;
       const action: ProposalAction = {
         type: "update_member",
@@ -218,6 +222,61 @@ export function createApp(options?: { storePath?: string }) {
         ...result,
         state: store.toPublicState(family, sse.getPresence(family.code))
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  const changePhoto = (req: Request, res: Response, remove: boolean) => {
+    const { family, user } = store.authenticate(extractToken(req), String(req.params.code));
+    const target = family.members.find((m) => m.id === req.params.memberId);
+    if (!target) {
+      throw new StoreError("Member not found.", 404);
+    }
+    const photo = remove ? "" : store.savePhoto(family, req.body);
+    const action: ProposalAction = {
+      type: "update_member",
+      payload: { memberId: target.id, patch: { photo } }
+    };
+    const verb = remove ? "Remove photo" : target.photo ? "Change photo" : "Add photo";
+    const result = store.executeOrPropose(family, user, action, `${verb} of ${target.fullName}`);
+    broadcastState(family.code, result.applied ? "tree_updated" : "proposal_updated");
+    res.status(result.applied ? 200 : 202).json({
+      ...result,
+      state: store.toPublicState(family, sse.getPresence(family.code))
+    });
+  };
+
+  app.put(
+    "/api/families/:code/members/:memberId/photo",
+    express.raw({ type: "image/jpeg", limit: "1mb" }),
+    (req, res, next) => {
+      try {
+        changePhoto(req, res, false);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.delete("/api/families/:code/members/:memberId/photo", (req, res, next) => {
+    try {
+      changePhoto(req, res, true);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Pictures are requested by the browser itself, so the token comes in the URL.
+  app.get("/api/families/:code/photos/:photoId", (req, res, next) => {
+    try {
+      const { family } = store.authenticate(extractToken(req), req.params.code);
+      const image = store.readPhoto(family, req.params.photoId);
+      res.setHeader("Content-Type", "image/jpeg");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+      res.send(image);
     } catch (err) {
       next(err);
     }

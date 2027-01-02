@@ -5,6 +5,7 @@ import type { ApprovalProposal, FamilyUser } from "../../shared/types.js";
 interface ApprovalsDrawerProps {
   proposals: ApprovalProposal[];
   currentUser: FamilyUser;
+  photoUrl: (photo?: string) => string | undefined;
   onClose: () => void;
   onApprove: (proposalId: string, note?: string) => Promise<void>;
   onReject: (proposalId: string, note?: string) => Promise<void>;
@@ -13,6 +14,7 @@ interface ApprovalsDrawerProps {
 export function ApprovalsDrawer({
   proposals,
   currentUser,
+  photoUrl,
   onClose,
   onApprove,
   onReject
@@ -105,6 +107,14 @@ export function ApprovalsDrawer({
               </div>
 
               <div className="text-sm font-medium text-[#FAF3E6] leading-snug">{p.summary}</div>
+
+              {p.action.type === "update_member" && p.action.payload.patch.photo && (
+                <img
+                  src={photoUrl(p.action.payload.patch.photo)}
+                  alt="Suggested profile photo"
+                  className="w-28 h-28 rounded-full object-cover border-2 border-[#F0B94B]"
+                />
+              )}
 
               <div className="flex items-center gap-1.5 text-[11px] text-[#E6C687]/65">
                 <Clock className="w-3 h-3" />
