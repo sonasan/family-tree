@@ -32,7 +32,7 @@ function cookieOptions(req: Request) {
   return { httpOnly: true, sameSite: "lax", secure: https, path: "/api" } as const;
 }
 
-export function createApp(options?: { storePath?: string }) {
+export function createApp(options?: { storePath?: string; webDir?: string }) {
   const app = express();
   const store = new FamilyStore(options?.storePath);
   const sse = new SseHub();
@@ -667,9 +667,14 @@ export function createApp(options?: { storePath?: string }) {
     }
   });
 
-  const distDir = path.resolve(process.cwd(), "dist");
-  if (process.env.NODE_ENV === "production" && fs.existsSync(distDir)) {
+  const distDir = options?.webDir ?? path.resolve(process.cwd(), "dist");
+  const servesWeb = Boolean(options?.webDir) || process.env.NODE_ENV === "production";
+  if (servesWeb && fs.existsSync(distDir)) {
     app.use(express.static(distDir));
+    // Each deploy renames these files. Sending the page in place of an old one hides that it is gone.
+    app.use("/assets", (_req, res) => {
+      res.status(404).type("text").send("This file is not part of the current version.");
+    });
     app.get(/^(?!\/api).*/, (_req, res) => {
       res.sendFile(path.join(distDir, "index.html"));
     });
