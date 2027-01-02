@@ -39,7 +39,7 @@ export function ToranDivider({ className = "w-full h-5" }: { className?: string 
   );
 }
 
-export function RoleBadge({ role, compact = false }: { role: Role; compact?: boolean }) {
+export function RoleBadge({ role }: { role: Role }) {
   const meta = ROLE_META[role];
   const colorClasses: Record<Role, string> = {
     master: "bg-[#D4942A]/20 text-[#F5CE75] border-[#D4942A]/60",
@@ -56,10 +56,7 @@ export function RoleBadge({ role, compact = false }: { role: Role; compact?: boo
         className="h-1.5 w-1.5 rounded-full"
         style={{ backgroundColor: meta.badgeColor }}
       />
-      <span className="font-heritage tracking-wide">{meta.gujaratiTitle}</span>
-      {!compact && (
-        <span className="opacity-75 text-[11px] font-sans">· {meta.englishSubtitle}</span>
-      )}
+      <span className="font-heritage tracking-wide">{meta.title}</span>
     </span>
   );
 }

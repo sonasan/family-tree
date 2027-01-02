@@ -21,9 +21,6 @@ interface TopBarProps {
   currentUser: FamilyUser;
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  generationFilter: number | "all";
-  onGenerationFilterChange: (g: number | "all") => void;
-  generations: number[];
   onOpenApprovals: () => void;
   onOpenVersions: () => void;
   onOpenKinship: () => void;
@@ -39,9 +36,6 @@ export function TopBar({
   currentUser,
   searchQuery,
   onSearchChange,
-  generationFilter,
-  onGenerationFilterChange,
-  generations,
   onOpenApprovals,
   onOpenVersions,
   onOpenKinship,
@@ -77,7 +71,6 @@ export function TopBar({
               <span className="font-heritage text-sm sm:text-base font-bold tracking-wider text-[#FAF3E6] truncate">
                 {state.name}
               </span>
-              <span className="hidden sm:inline font-gujarati text-xs text-[#F0B94B]">સમાજ</span>
               {state.isSample && (
                 <span className="hidden md:inline text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#9E2A2B]/30 border border-[#9E2A2B]/60 text-[#F8BDBD]">
                   Sample
@@ -100,7 +93,7 @@ export function TopBar({
           </div>
         </div>
 
-        {/* Center: Search + Generation Filter */}
+        {/* Center: Search */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[#E6C687]/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -108,26 +101,10 @@ export function TopBar({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search name or Gam..."
+              placeholder="Search name or village..."
               className="w-44 sm:w-56 rounded-lg bg-[#110A16] border border-[#D4942A]/30 pl-8 pr-3 py-1.5 text-xs text-[#FAF3E6] placeholder:text-[#E6C687]/45 focus:outline-none focus:border-[#F0B94B]"
             />
           </div>
-
-          <select
-            value={generationFilter}
-            onChange={(e) =>
-              onGenerationFilterChange(e.target.value === "all" ? "all" : Number(e.target.value))
-            }
-            aria-label="Filter by generation"
-            className="rounded-lg bg-[#110A16] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]"
-          >
-            <option value="all">All Gens ({state.members.length})</option>
-            {generations.map((g) => (
-              <option key={g} value={g}>
-                Gen {g}
-              </option>
-            ))}
-          </select>
         </div>
 
         {/* Right: Actions + Presence + User */}
@@ -158,17 +135,17 @@ export function TopBar({
             type="button"
             onClick={onOpenAddMember}
             className="rounded-lg bg-[#D4942A]/20 hover:bg-[#D4942A]/30 border border-[#D4942A]/55 px-2.5 py-1.5 text-xs font-semibold text-[#F5CE75] flex items-center gap-1 transition cursor-pointer"
-            title="Add or propose a new family member treehouse"
+            title="Add or propose a new family member"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Add House</span>
+            <span className="hidden sm:inline">Add Person</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenAtlas}
             className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#E6C687] flex items-center gap-1.5 transition cursor-pointer"
-            title="Parivar Atlas: Birthdays, Gams, Diaspora & Timeline"
+            title="Family Atlas: Birthdays, Places & Timeline"
           >
             <Compass className="w-3.5 h-3.5 text-[#F0B94B]" />
             <span className="hidden md:inline">Atlas</span>
@@ -199,15 +176,17 @@ export function TopBar({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenVersions}
-            className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#E6C687] flex items-center gap-1.5 transition cursor-pointer"
-            title="Version Control & Rollback"
-          >
-            <History className="w-3.5 h-3.5 text-[#F0B94B]" />
-            <span className="font-mono text-[11px] text-[#F5CE75]">v{latestVersion}</span>
-          </button>
+          {currentUser.role === "master" && (
+            <button
+              type="button"
+              onClick={onOpenVersions}
+              className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/30 px-2.5 py-1.5 text-xs text-[#E6C687] flex items-center gap-1.5 transition cursor-pointer"
+              title="Version Control & Rollback"
+            >
+              <History className="w-3.5 h-3.5 text-[#F0B94B]" />
+              <span className="font-mono text-[11px] text-[#F5CE75]">v{latestVersion}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -232,7 +211,7 @@ export function TopBar({
           </button>
 
           <div className="hidden lg:block">
-            <RoleBadge role={currentUser.role} compact />
+            <RoleBadge role={currentUser.role} />
           </div>
 
           <button
