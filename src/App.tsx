@@ -267,6 +267,13 @@ export function App() {
   const activeDrawer =
     openDrawer === "versions" && currentUser.role !== "master" ? "none" : openDrawer;
 
+  const handleRemoveClaim = (memberId: string) =>
+    runAction(async () => {
+      const res = await api.removeClaim(session.familyCode, memberId);
+      setState(res.state);
+      showToast(`Unlinked the account of ${res.user.displayName}.`);
+    });
+
   const photoUrl = (photo?: string) =>
     photo ? api.photoUrl(session.familyCode, photo) : undefined;
 
@@ -479,13 +486,7 @@ export function App() {
                 );
               })
             }
-            onRemoveClaim={(memberId) =>
-              runAction(async () => {
-                const res = await api.removeClaim(session.familyCode, memberId);
-                setState(res.state);
-                showToast(`Claim taken back from ${res.user.displayName}.`);
-              })
-            }
+            onRemoveClaim={handleRemoveClaim}
             onUpdateMember={(memberId, patch) =>
               runAction(async () => {
                 const res = await api.updateMember(
@@ -723,6 +724,7 @@ export function App() {
               showToast(`Updated role for ${res.updatedUser.displayName}.`);
             })
           }
+          onRemoveClaim={handleRemoveClaim}
           onRemoveUser={(userId) =>
             runAction(async () => {
               const res = await api.removeUser(session.familyCode, userId);

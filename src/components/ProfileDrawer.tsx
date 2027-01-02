@@ -350,8 +350,8 @@ export function ProfileDrawer({
               disabled={busy}
               onClick={async () => {
                 const question = isOwnProfile
-                  ? "Give up your claim on this profile?"
-                  : `Take this profile back from ${claimHolder.displayName}? They will need approval to change it again. Changes they already made stay.`;
+                  ? "Unlink your account from this profile?"
+                  : `Unlink the account of ${claimHolder.displayName} from this profile? They will need approval to change it again. Changes they already made stay.`;
                 if (!window.confirm(question)) return;
                 setBusy(true);
                 try {
@@ -362,7 +362,7 @@ export function ProfileDrawer({
               }}
               className="text-xs font-semibold text-[#F6B4B5] border border-[#9E2A2B]/70 hover:bg-[#9E2A2B]/30 rounded-full px-3 py-1 transition cursor-pointer disabled:opacity-50"
             >
-              {isOwnProfile ? "Give Up Claim" : "Take Back Claim"}
+              {isOwnProfile ? "Unlink My Account" : "Unlink Account"}
             </button>
           )}
         </div>

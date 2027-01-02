@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, Copy, KeyRound, Settings, Shield, UserMinus, X } from "lucide-react";
+import { Check, Copy, KeyRound, Settings, Shield, Unlink, UserMinus, X } from "lucide-react";
 import { MIN_PASSWORD_LENGTH, ROLE_META, type FamilyUser, type PublicFamilyState, type Role } from "../../shared/types.js";
 import { RoleBadge } from "./HeritageOrnaments.js";
 
@@ -9,6 +9,8 @@ interface SettingsModalProps {
   onClose: () => void;
   onToggleEditorApproval: (requireApproval: boolean) => Promise<void>;
   onChangeUserRole: (userId: string, role: Role) => Promise<void>;
+  /** Unlinks a person in the tree from the account that claimed them. */
+  onRemoveClaim: (memberId: string) => Promise<void>;
   onRemoveUser: (userId: string) => Promise<void>;
   /** Gives back the link, or null if it could not be made. */
   onCreateResetLink: (userId: string) => Promise<string | null>;
@@ -25,6 +27,7 @@ export function SettingsModal({
   onClose,
   onToggleEditorApproval,
   onChangeUserRole,
+  onRemoveClaim,
   onRemoveUser,
   onCreateResetLink,
   onChangePassword
@@ -192,117 +195,144 @@ export function SettingsModal({
               </p>
             )}
             <div className="space-y-2">
-              {state.users.map((u) => (
-                <div
-                  key={u.id}
-                  className="rounded-xl bg-[#160E1C] border border-[#D4942A]/20 px-3.5 py-2.5"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-[#FAF3E6] truncate">
-                        {u.displayName}
-                        {u.id === currentUser.id && (
-                          <span className="ml-2 text-[10px] text-[#7DE2DE]">(You)</span>
-                        )}
-                      </div>
-                      <div className="mt-1">
-                        <RoleBadge role={u.role} />
-                        {!u.hasPassword && (
-                          <span className="ml-2 text-[11px] text-[#F5CE75]">No password yet</span>
-                        )}
-                      </div>
-                    </div>
-                    {isMaster && (
-                      <div className="shrink-0 flex flex-col items-end gap-2">
-                        {u.id !== currentUser.id && (
+              {state.users.map((u) => {
+                const person = state.members.find((m) => m.id === u.claimedMemberId);
+                return (
+                  <div
+                    key={u.id}
+                    className="rounded-xl bg-[#160E1C] border border-[#D4942A]/20 px-3.5 py-2.5"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-[#FAF3E6] truncate">
+                          {u.displayName}
+                          {u.id === currentUser.id && (
+                            <span className="ml-2 text-[10px] text-[#7DE2DE]">(You)</span>
+                          )}
+                        </div>
+                        <div className="mt-1">
+                          <RoleBadge role={u.role} />
+                          {!u.hasPassword && (
+                            <span className="ml-2 text-[11px] text-[#F5CE75]">No password yet</span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 text-[11px] text-[#E6C687]/85">
+                          {person ? `Linked to ${person.fullName} in the tree` : "Not linked to anyone in the tree"}
+                        </div>
+                        {isMaster && person && (
                           <button
                             type="button"
+                            aria-label={`Unlink ${u.displayName} from ${person.fullName}`}
                             disabled={busy}
                             onClick={async () => {
-                              setBusy(true);
-                              try {
-                                const url = await onCreateResetLink(u.id);
-                                setResetLink(url ? { userId: u.id, url } : null);
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                            className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/35 px-2.5 py-1.5 text-xs text-[#F5CE75] flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                            Password Link
-                          </button>
-                        )}
-                        <select
-                          aria-label={`Role for ${u.displayName}`}
-                          value={u.role}
-                          disabled={busy}
-                          onChange={async (e) => {
-                            setBusy(true);
-                            try {
-                              await onChangeUserRole(u.id, e.target.value as Role);
-                            } finally {
-                              setBusy(false);
-                            }
-                          }}
-                          className="rounded-lg bg-[#24172D] border border-[#D4942A]/35 px-2.5 py-1.5 text-xs text-[#FAF3E6]"
-                        >
-                          {(["master", "editor", "member"] as Role[]).map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_META[r].gujaratiTitle} ({ROLE_META[r].englishSubtitle})
-                            </option>
-                          ))}
-                        </select>
-                        {u.id !== currentUser.id && (
-                          <button
-                            type="button"
-                            aria-label={`Remove the account of ${u.displayName}`}
-                            disabled={busy}
-                            onClick={async () => {
-                              const question = `Remove the account of ${u.displayName}? They are logged out and lose access. Their person in the tree and the changes they made stay. Anyone who has the Family Code can still sign up again as a new member.`;
+                              const question = `Unlink the account of ${u.displayName} from ${person.fullName}? The account and the person both stay.`;
                               if (!window.confirm(question)) return;
                               setBusy(true);
                               try {
-                                await onRemoveUser(u.id);
+                                await onRemoveClaim(person.id);
                               } finally {
                                 setBusy(false);
                               }
                             }}
-                            className="rounded-lg border border-[#9E2A2B]/70 hover:bg-[#9E2A2B]/30 px-2.5 py-1.5 text-xs text-[#F6B4B5] flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                            className="mt-1.5 rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/35 px-2.5 py-1.5 text-xs text-[#F5CE75] flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
                           >
-                            <UserMinus className="w-3.5 h-3.5" />
-                            Remove Account
+                            <Unlink className="w-3.5 h-3.5" />
+                            Unlink
                           </button>
                         )}
                       </div>
+                      {isMaster && (
+                        <div className="shrink-0 flex flex-col items-start sm:items-end gap-2">
+                          {u.id !== currentUser.id && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  const url = await onCreateResetLink(u.id);
+                                  setResetLink(url ? { userId: u.id, url } : null);
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="rounded-lg bg-[#24172D] hover:bg-[#2F1E3B] border border-[#D4942A]/35 px-2.5 py-1.5 text-xs text-[#F5CE75] flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                              Password Link
+                            </button>
+                          )}
+                          <select
+                            aria-label={`Role for ${u.displayName}`}
+                            value={u.role}
+                            disabled={busy}
+                            onChange={async (e) => {
+                              setBusy(true);
+                              try {
+                                await onChangeUserRole(u.id, e.target.value as Role);
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="rounded-lg bg-[#24172D] border border-[#D4942A]/35 px-2.5 py-1.5 text-xs text-[#FAF3E6]"
+                          >
+                            {(["master", "editor", "member"] as Role[]).map((r) => (
+                              <option key={r} value={r}>
+                                {ROLE_META[r].gujaratiTitle} ({ROLE_META[r].englishSubtitle})
+                              </option>
+                            ))}
+                          </select>
+                          {u.id !== currentUser.id && (
+                            <button
+                              type="button"
+                              aria-label={`Remove the account of ${u.displayName}`}
+                              disabled={busy}
+                              onClick={async () => {
+                                const question = `Remove the account of ${u.displayName}? They are logged out and lose access. Their person in the tree and the changes they made stay. Anyone who has the Family Code can still sign up again as a new member.`;
+                                if (!window.confirm(question)) return;
+                                setBusy(true);
+                                try {
+                                  await onRemoveUser(u.id);
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="rounded-lg border border-[#9E2A2B]/70 hover:bg-[#9E2A2B]/30 px-2.5 py-1.5 text-xs text-[#F6B4B5] flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                            >
+                              <UserMinus className="w-3.5 h-3.5" />
+                              Remove Account
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    {resetLink?.userId === u.id && (
+                      <div className="mt-2.5 border-t border-[#D4942A]/20 pt-2.5">
+                        <p className="text-xs text-[#E6C687]/85">
+                          Send this only to {u.displayName}. Whoever opens it can use their account. It works
+                          once, for 3 days.
+                        </p>
+                        <div className="mt-2 flex items-center gap-2">
+                          <input
+                            readOnly
+                            aria-label={`Password link for ${u.displayName}`}
+                            value={resetLink.url}
+                            onFocus={(e) => e.target.select()}
+                            className={`${passwordInputClass} font-mono text-xs`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => copy("link", resetLink.url)}
+                            className="shrink-0 rounded-lg bg-[#D4942A]/20 hover:bg-[#D4942A]/30 border border-[#D4942A]/50 px-3 py-2 text-xs font-semibold text-[#F5CE75] cursor-pointer"
+                          >
+                            {copied === "link" ? "Copied" : "Copy Link"}
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
-                  {resetLink?.userId === u.id && (
-                    <div className="mt-2.5 border-t border-[#D4942A]/20 pt-2.5">
-                      <p className="text-xs text-[#E6C687]/85">
-                        Send this only to {u.displayName}. Whoever opens it can use their account. It works
-                        once, for 3 days.
-                      </p>
-                      <div className="mt-2 flex items-center gap-2">
-                        <input
-                          readOnly
-                          aria-label={`Password link for ${u.displayName}`}
-                          value={resetLink.url}
-                          onFocus={(e) => e.target.select()}
-                          className={`${passwordInputClass} font-mono text-xs`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => copy("link", resetLink.url)}
-                          className="shrink-0 rounded-lg bg-[#D4942A]/20 hover:bg-[#D4942A]/30 border border-[#D4942A]/50 px-3 py-2 text-xs font-semibold text-[#F5CE75] cursor-pointer"
-                        >
-                          {copied === "link" ? "Copied" : "Copy Link"}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
