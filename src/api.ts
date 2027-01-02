@@ -159,6 +159,30 @@ export const api = {
     });
   },
 
+  /** Sets someone's profile photo, or removes it when there is no picture. */
+  async setPhoto(code: string, token: string, memberId: string, picture: Blob | null) {
+    const res = await fetch(
+      `/api/families/${encodeURIComponent(code)}/members/${encodeURIComponent(memberId)}/photo`,
+      {
+        method: picture ? "PUT" : "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(picture ? { "Content-Type": "image/jpeg" } : {})
+        },
+        body: picture ?? undefined
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data as { applied: boolean; version?: TreeVersion; state: PublicFamilyState };
+  },
+
+  photoUrl(code: string, token: string, photoId: string) {
+    return `/api/families/${encodeURIComponent(code)}/photos/${encodeURIComponent(
+      photoId
+    )}?token=${encodeURIComponent(token)}`;
+  },
+
   deleteMember(code: string, token: string, memberId: string) {
     return request<{
       applied: boolean;

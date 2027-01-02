@@ -6,7 +6,6 @@ import {
   MapPin,
   Cake,
   Heart,
-  Clock,
   Flame,
   Sparkles,
   ArrowUpRight
@@ -63,7 +62,7 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
         </div>
 
         {/* KPI Strip */}
-        <div className="grid grid-cols-2 gap-2.5 border-b border-amber-200/70 bg-[#FAF2E1] px-6 py-3.5 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 border-b border-amber-200/70 bg-[#FAF2E1] px-6 py-3.5 sm:grid-cols-3">
           <div className="rounded-xl border border-amber-200/70 bg-white/90 px-3 py-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8C7560]">
               <Users className="h-3.5 w-3.5 text-[#B84A27]" />
@@ -80,15 +79,6 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
             </div>
             <div className="font-display mt-0.5 text-2xl font-bold text-[#2C1810]">
               {insights.totalSubTrees}
-            </div>
-          </div>
-          <div className="rounded-xl border border-amber-200/70 bg-white/90 px-3 py-2.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8C7560]">
-              <Clock className="h-3.5 w-3.5 text-[#D4942A]" />
-              Generations
-            </div>
-            <div className="font-display mt-0.5 text-2xl font-bold text-[#2C1810]">
-              {insights.generationsCount}
             </div>
           </div>
           <div className="rounded-xl border border-amber-200/70 bg-white/90 px-3 py-2.5">
@@ -285,7 +275,7 @@ export const FamilyInsightsModal: React.FC<FamilyInsightsModalProps> = ({
           {tab === "timeline" && (
             <div className="space-y-3">
               {insights.decadeTimeline.length === 0 ? (
-                <p className="text-sm text-[#6B5744]">Add birth dates to build the generational timeline.</p>
+                <p className="text-sm text-[#6B5744]">Add birth dates to build the timeline.</p>
               ) : (
                 insights.decadeTimeline.map((bucket) => (
                   <div

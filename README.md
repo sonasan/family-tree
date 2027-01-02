@@ -6,6 +6,10 @@ An all-3D interactive **Gujarati Banyan Treehouse Village (*Vata Vriksha*)** mul
 
 ## Highlights
 
+- **2D Tree (default view):** A simple chart for viewing and building the family. Select a person to add a parent, spouse, child or sibling, or to remove a wrong link. Generations are worked out from these relationships, and the 3D village takes its generations and left-to-right order from the same chart (`shared/familyChart.ts`). It is drawn the way printed family trees are: one row per generation, a double line for a marriage, children under their own parents with the eldest on the left, and both partners' parents above a couple. Lines are arranged not to cross: a relative who belongs to another family tree, or whose line would have to cross others, appears again as a dashed card under their parents, and clicking it goes to their own card.
+
+- **Profile photos:** Each person can have one photo, shown on their 2D card and profile; initials are shown otherwise. Pictures are cropped to a small square in the browser, which also drops location data. They go through the same approvals and version history as other edits, and only people signed in to that family can load them.
+
 - **Sacred Banyan Grove (*Vat-Van*) & Companion Sub-Trees (*Shakha / Parivar*):**
   - Supports multiple connected family sub-trees (such as in-law *Mosal / Sasural* families or married-off branch families), each growing as its own full 3D Banyan tree with a carved courtyard banner and accent-inlaid *chabutra*, connected across the grove by **glowing wooden-plank & fairy-light Skybridges** and earthen courtyard pathways.
   - Includes a floating **Grove Switcher** to frame the Whole Grove or fly smoothly to any individual Parivar tree, plus **`+ Sub-Tree`** creation (with full Kula Pramukh approvals and version-snapshot rollback).
@@ -62,8 +66,8 @@ npm start          # Serve production build (API + static frontend)
 
 ## Architecture & Deployment Notes
 
-- `shared/` — Shared TypeScript domain types, 2D/3D genealogy layout engine, BFS kinship path finder (with Gujarati kinship labels), and immutable mutation/diff reducer.
-- `server/` — Express 5 + TypeScript REST API, SSE multiplayer presence/sync hub, and atomic JSON file persistence (`server/data/store.json`, gitignored).
+- `shared/` — Shared TypeScript domain types, 2D family chart, the 3D layout generated from it, BFS kinship path finder (with Gujarati kinship labels), and immutable mutation/diff reducer.
+- `server/` — Express 5 + TypeScript REST API, SSE multiplayer presence/sync hub, and atomic JSON file persistence (`server/data/store.json`, with profile photos in `server/data/photos/`; both gitignored, so back up the whole folder).
 - `src/` — React 19 + Vite + Tailwind CSS v4 + Three.js frontend.
 - **Cloud Deployment:** Ready for **Render**, **Railway**, or **Fly.io** (`npm run build` then `npm start`, honoring `process.env.PORT`). For multi-instance cloud hosting, `server/store.ts` can be backed by Postgres/Supabase by swapping its load/persist layer.
 

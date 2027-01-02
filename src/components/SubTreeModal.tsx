@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Trees, X } from "lucide-react";
+import { nameWithYears } from "../../shared/genealogy.js";
 import {
-  HERITAGE_AVATAR_COLORS,
+  randomMedallionColor,
   type FamilyUser,
   type MemberNode,
   type PublicFamilyState,
@@ -82,7 +83,7 @@ export function SubTreeModal({
               birthPlace: ancestralGam.trim() || undefined,
               bio: founderBio.trim() || undefined,
               generation: 1,
-              avatarColor: accentColor || HERITAGE_AVATAR_COLORS[0],
+              avatarColor: randomMedallionColor(),
               parentIds: [],
               spouseIds: []
             }
@@ -208,7 +209,7 @@ export function SubTreeModal({
                   <option value="">Standalone Banyan Tree</option>
                   {state.members.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.fullName} (Gen {m.generation})
+                      {nameWithYears(m)}
                     </option>
                   ))}
                 </select>

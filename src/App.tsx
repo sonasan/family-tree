@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Trees } from "lucide-react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Box, Network, Plus, Trees } from "lucide-react";
 import { computeTreeLayout } from "../shared/genealogy.js";
 import type {
   FamilyUser,
@@ -19,8 +19,14 @@ import { ProfileDrawer } from "./components/ProfileDrawer.js";
 import { SettingsModal } from "./components/SettingsModal.js";
 import { SubTreeModal } from "./components/SubTreeModal.js";
 import { TopBar } from "./components/TopBar.js";
-import { TreeView3D } from "./components/TreeView3D.js";
+import { TreeView2D } from "./components/TreeView2D.js";
+import { toProfilePhoto } from "./photo.js";
 import { VersionsDrawer } from "./components/VersionsDrawer.js";
+
+// Three.js is large, so it only loads when someone opens the 3D village.
+const TreeView3D = lazy(() =>
+  import("./components/TreeView3D.js").then((m) => ({ default: m.TreeView3D }))
+);
 
 const SESSION_KEY = "samaj_family_session_v1";
 
@@ -34,7 +40,9 @@ export function App() {
     }
   });
   const [state, setState] = useState<PublicFamilyState | null>(null);
+  const [view, setView] = useState<"2d" | "3d">("2d");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [linkRequest, setLinkRequest] = useState<{ relation: RelationType } | null>(null);
   const [focusedSubTreeId, setFocusedSubTreeId] = useState<string | "all">("all");
   const [activeDrawer, setActiveDrawer] = useState<"none" | "approvals" | "versions">("none");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -44,7 +52,6 @@ export function App() {
   const [showAtlasModal, setShowAtlasModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [generationFilter, setGenerationFilter] = useState<number | "all">("all");
   const [highlightedPathIds, setHighlightedPathIds] = useState<string[]>([]);
   const [toast, setToast] = useState<{ text: string; tone: "gold" | "error" } | null>(null);
 
@@ -71,7 +78,7 @@ export function App() {
 
   useEffect(() => {
     if (!session) return;
-    const unsubscribe = api.subscribeEvents(session.familyCode, session.token, "3d", {
+    const unsubscribe = api.subscribeEvents(session.familyCode, session.token, view, {
       onState: (nextState) => {
         setState(nextState);
         const refreshedUser = nextState.users.find((u) => u.id === session.user.id);
@@ -91,13 +98,17 @@ export function App() {
     if (!session) return;
     api
       .updatePresence(session.familyCode, session.token, {
-        activeView: "3d",
+        activeView: view,
         selectedMemberId: selectedMemberId ?? undefined
       })
       .catch(() => {
         // non-fatal
       });
-  }, [session, selectedMemberId]);
+  }, [session, selectedMemberId, view]);
+
+  useEffect(() => {
+    setLinkRequest(null);
+  }, [selectedMemberId]);
 
   const handleAuthenticated = (newSession: SessionInfo, initialState: PublicFamilyState) => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(newSession));
@@ -125,22 +136,19 @@ export function App() {
   const matchingIds = useMemo(() => {
     if (!state) return null;
     const q = searchQuery.trim().toLowerCase();
-    const hasFilter = q.length > 0 || generationFilter !== "all";
-    if (!hasFilter) return null;
+    if (!q) return null;
     const set = new Set<string>();
     for (const m of state.members) {
-      const genOk = generationFilter === "all" || m.generation === generationFilter;
-      const textOk =
-        !q ||
+      const matches =
         m.fullName.toLowerCase().includes(q) ||
         (m.gujaratiName?.toLowerCase().includes(q) ?? false) ||
         (m.nickname?.toLowerCase().includes(q) ?? false) ||
         (m.birthPlace?.toLowerCase().includes(q) ?? false) ||
         (m.currentCity?.toLowerCase().includes(q) ?? false);
-      if (genOk && textOk) set.add(m.id);
+      if (matches) set.add(m.id);
     }
     return set;
-  }, [state, searchQuery, generationFilter]);
+  }, [state, searchQuery]);
 
   const highlightedSet = useMemo(() => new Set(highlightedPathIds), [highlightedPathIds]);
 
@@ -158,6 +166,9 @@ export function App() {
     return <EntryPortal onAuthenticated={handleAuthenticated} />;
   }
 
+  const photoUrl = (photo?: string) =>
+    photo ? api.photoUrl(session.familyCode, session.token, photo) : undefined;
+
   const runAction = async (fn: () => Promise<void>) => {
     try {
       await fn();
@@ -173,9 +184,6 @@ export function App() {
         currentUser={currentUser}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        generationFilter={generationFilter}
-        onGenerationFilterChange={setGenerationFilter}
-        generations={layout.generations}
         onOpenApprovals={() => {
           setSelectedMemberId(null);
           setActiveDrawer((d) => (d === "approvals" ? "none" : "approvals"));
@@ -193,16 +201,33 @@ export function App() {
             setActiveDrawer("none");
             setSelectedMemberId(currentUser.claimedMemberId);
           } else {
-            showToast("Click any treehouse and press 'Claim as My Profile' to link yourself.");
+            showToast("Click yourself in the tree and press 'Claim as My Profile' to link yourself.");
           }
         }}
         onLogout={handleLogout}
       />
 
-      {/* Full-Screen 3D Banyan Grove World */}
+      {/* 2D chart for building the tree, 3D village generated from it */}
       <main className="relative flex-1 flex overflow-hidden">
         {/* Floating Grove Switcher Bar */}
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[92vw] overflow-x-auto flex items-center gap-1.5 rounded-full bg-[#170F1E]/90 border border-[#D4942A]/40 backdrop-blur-md px-2 py-1.5 shadow-2xl">
+          <div className="shrink-0 flex rounded-full bg-black/30 p-0.5" role="group" aria-label="View">
+            {(["2d", "3d"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                  view === v ? "bg-[#FAF3E6] text-[#1A1020]" : "text-[#E6C687] hover:text-white"
+                }`}
+              >
+                {v === "2d" ? <Network className="w-3.5 h-3.5" /> : <Box className="w-3.5 h-3.5" />}
+                {v === "2d" ? "2D Tree" : "3D Village"}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -262,26 +287,56 @@ export function App() {
           </button>
         </div>
 
-        <TreeView3D
-          layout={layout}
-          selectedMemberId={selectedMemberId}
-          focusedSubTreeId={focusedSubTreeId}
-          claimedMemberId={currentUser.claimedMemberId}
-          highlightedIds={highlightedSet}
-          matchingIds={matchingIds}
-          onSelectMember={(id) => {
-            setActiveDrawer("none");
-            setSelectedMemberId(id);
-          }}
-          onFocusSubTree={(stId) => {
-            setSelectedMemberId(null);
-            setFocusedSubTreeId(stId);
-          }}
-        />
+        {view === "2d" ? (
+          <TreeView2D
+            members={state.members}
+            subTrees={state.subTrees}
+            selectedMemberId={selectedMemberId}
+            focusedSubTreeId={focusedSubTreeId}
+            claimedMemberId={currentUser.claimedMemberId}
+            highlightedIds={highlightedSet}
+            matchingIds={matchingIds}
+            photoUrl={photoUrl}
+            drawerOpen={activeDrawer !== "none" || Boolean(selectedMember)}
+            onSelectMember={(id) => {
+              setActiveDrawer("none");
+              setSelectedMemberId(id);
+            }}
+            onAddRelative={(relation) => {
+              setActiveDrawer("none");
+              setLinkRequest({ relation });
+            }}
+          />
+        ) : (
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-sm text-[#E6C687]">
+                Opening the 3D village…
+              </div>
+            }
+          >
+            <TreeView3D
+              layout={layout}
+              selectedMemberId={selectedMemberId}
+              focusedSubTreeId={focusedSubTreeId}
+              claimedMemberId={currentUser.claimedMemberId}
+              highlightedIds={highlightedSet}
+              matchingIds={matchingIds}
+              onSelectMember={(id) => {
+                setActiveDrawer("none");
+                setSelectedMemberId(id);
+              }}
+              onFocusSubTree={(stId) => {
+                setSelectedMemberId(null);
+                setFocusedSubTreeId(stId);
+              }}
+            />
+          </Suspense>
+        )}
 
         {highlightedPathIds.length > 0 && (
           <div className="absolute top-16 left-5 z-20 rounded-full bg-[#9E2A2B]/90 border border-[#F0B94B] px-3.5 py-1.5 text-xs text-[#FAF3E6] flex items-center gap-2 shadow-lg">
-            <span>Kinship trail glowing ({highlightedPathIds.length} treehouses)</span>
+            <span>Kinship trail ({highlightedPathIds.length} people)</span>
             <button
               type="button"
               onClick={() => setHighlightedPathIds([])}
@@ -297,6 +352,22 @@ export function App() {
             member={selectedMember}
             state={state}
             currentUser={currentUser}
+            linkRequest={linkRequest}
+            photoUrl={photoUrl}
+            onChangePhoto={(memberId, file) =>
+              runAction(async () => {
+                const picture = file && (await toProfilePhoto(file));
+                const res = await api.setPhoto(session.familyCode, session.token, memberId, picture);
+                setState(res.state);
+                showToast(
+                  !res.applied
+                    ? "Photo change submitted to Kula Pramukh Approval Queue."
+                    : picture
+                      ? `Photo saved (v${res.version?.versionNumber}).`
+                      : `Photo removed (v${res.version?.versionNumber}).`
+                );
+              })
+            }
             onClose={() => setSelectedMemberId(null)}
             onSelectMember={(id) => setSelectedMemberId(id)}
             onBranchSubTree={(memberId) => {
@@ -354,6 +425,21 @@ export function App() {
                 );
               })
             }
+            onUnlink={(sourceId, targetId, relType) =>
+              runAction(async () => {
+                const res = await api.unlinkRelation(session.familyCode, session.token, {
+                  sourceMemberId: sourceId,
+                  targetMemberId: targetId,
+                  relationType: relType
+                });
+                setState(res.state);
+                showToast(
+                  res.applied
+                    ? `Link removed (v${res.version?.versionNumber}).`
+                    : "Link removal submitted for Kula Pramukh approval."
+                );
+              })
+            }
             onCreateLinkedMember={(member, linkToMemberId, relationType) =>
               runAction(async () => {
                 const res = await api.addMember(session.familyCode, session.token, {
@@ -378,6 +464,7 @@ export function App() {
         {activeDrawer === "approvals" && (
           <ApprovalsDrawer
             proposals={state.proposals}
+            photoUrl={photoUrl}
             currentUser={currentUser}
             onClose={() => setActiveDrawer("none")}
             onApprove={(proposalId, note) =>

@@ -4,6 +4,7 @@ import path from "node:path";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../server/app.js";
+import { HERITAGE_AVATAR_COLORS } from "../shared/types.js";
 import { DEMO_EDITOR_PIN, DEMO_FAMILY_CODE, DEMO_MASTER_PIN } from "../server/seed.js";
 
 describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Control", () => {
@@ -273,6 +274,22 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(restored.body.state.subTrees).toHaveLength(1);
   });
 
+  it("rejects a link that would make someone their own ancestor", async () => {
+    const { app } = appBundle;
+    const login = await request(app).post("/api/families/join").send({
+      code: DEMO_FAMILY_CODE,
+      displayName: "Harishbhai Patel",
+      requestedRole: "master",
+      pin: DEMO_MASTER_PIN
+    });
+    const res = await request(app)
+      .post(`/api/families/${DEMO_FAMILY_CODE}/relations`)
+      .set("Authorization", `Bearer ${login.body.session.token}`)
+      .send({ sourceMemberId: "m_devang", targetMemberId: "m_govind", relationType: "parent" });
+    expect(res.status).toBe(400);
+    expect(appBundle.store.getFamilyRecord(DEMO_FAMILY_CODE).versions).toHaveLength(2);
+  });
+
   it("allows creating a brand-new custom Family Tree with its own Family Code", async () => {
     const { app } = appBundle;
 
@@ -335,5 +352,103 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(updated.avatar.attire).toBe("sherwani");
     expect(updated.avatar.hairStyle).toBe("turban");
     expect(updated.avatar.glasses).toBe(true);
+  });
+
+  it("gives new people a random medallion colour unless one is chosen", async () => {
+    const { app } = appBundle;
+    const login = await request(app).post("/api/families/join").send({
+      code: DEMO_FAMILY_CODE,
+      displayName: "Harishbhai Patel",
+      requestedRole: "master",
+      pin: DEMO_MASTER_PIN
+    });
+    const add = async (avatarColor?: string): Promise<string> => {
+      const res = await request(app)
+        .post(`/api/families/${DEMO_FAMILY_CODE}/members`)
+        .set("Authorization", `Bearer ${login.body.session.token}`)
+        .send({ member: { fullName: "New Cousin", avatarColor } });
+      return res.body.state.members.at(-1).avatarColor;
+    };
+    const colors: string[] = [];
+    for (let i = 0; i < 30; i++) colors.push(await add());
+    expect(new Set(colors).size).toBeGreaterThan(1);
+    expect(colors.every((c) => (HERITAGE_AVATAR_COLORS as readonly string[]).includes(c))).toBe(true);
+    expect(await add("#123456")).toBe("#123456");
+  });
+
+  describe("profile photos", () => {
+    const picture = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const photoOf = (body: { state: { members: { id: string; photo?: string }[] } }, id: string) =>
+      body.state.members.find((m) => m.id === id)!.photo;
+    const join = async (code: string, displayName: string, requestedRole: string, pin?: string) => {
+      const res = await request(appBundle.app)
+        .post("/api/families/join")
+        .send({ code, displayName, requestedRole, pin });
+      return res.body.session.token as string;
+    };
+    const upload = (token: string, id: string, body: Buffer = picture, type = "image/jpeg") =>
+      request(appBundle.app)
+        .put(`/api/families/${DEMO_FAMILY_CODE}/members/${id}/photo`)
+        .set("Authorization", `Bearer ${token}`)
+        .set("Content-Type", type)
+        .send(body);
+    const view = (photo: string, token?: string, code = DEMO_FAMILY_CODE) =>
+      request(appBundle.app).get(`/api/families/${code}/photos/${photo}${token ? `?token=${token}` : ""}`);
+
+    it("saves a photo, shows it only to that family, and can remove and restore it", async () => {
+      const master = await join(DEMO_FAMILY_CODE, "Harishbhai Patel", "master", DEMO_MASTER_PIN);
+      const saved = await upload(master, "m_kavya");
+      expect(saved.status).toBe(200);
+      expect(saved.body.version.diff.modified).toEqual(["Kavya Patel"]);
+      const photo = photoOf(saved.body, "m_kavya")!;
+
+      const seen = await view(photo, master);
+      expect(seen.headers["content-type"]).toBe("image/jpeg");
+      expect(seen.body).toEqual(picture);
+      expect((await view(photo)).status).toBe(401);
+      const outsider = await join("SAMAJ-500", "Outsider", "member");
+      expect((await view(photo, outsider)).status).toBe(403);
+      expect((await view(photo, outsider, "SAMAJ-500")).status).toBe(404);
+      expect((await view("..%2F..%2Fstore", master)).status).toBe(404);
+
+      const removed = await request(appBundle.app)
+        .delete(`/api/families/${DEMO_FAMILY_CODE}/members/m_kavya/photo`)
+        .set("Authorization", `Bearer ${master}`);
+      expect(photoOf(removed.body, "m_kavya")).toBeFalsy();
+      const restored = await request(appBundle.app)
+        .post(`/api/families/${DEMO_FAMILY_CODE}/versions/${saved.body.version.id}/restore`)
+        .set("Authorization", `Bearer ${master}`);
+      expect(photoOf(restored.body, "m_kavya")).toBe(photo);
+      expect((await view(photo, master)).status).toBe(200);
+    });
+
+    it("sends a member's photo of someone else for approval", async () => {
+      const master = await join(DEMO_FAMILY_CODE, "Harishbhai Patel", "master", DEMO_MASTER_PIN);
+      const member = await join(DEMO_FAMILY_CODE, "Kush Patel", "member");
+      const sent = await upload(member, "m_kavya");
+      expect(sent.status).toBe(202);
+      expect(sent.body.proposal.summary).toBe("Add photo of Kavya Patel");
+      expect(photoOf(sent.body, "m_kavya")).toBeUndefined();
+      const suggested = sent.body.proposal.action.payload.patch.photo;
+      expect((await view(suggested, master)).status).toBe(200);
+
+      const approved = await request(appBundle.app)
+        .post(`/api/families/${DEMO_FAMILY_CODE}/proposals/${sent.body.proposal.id}/approve`)
+        .set("Authorization", `Bearer ${master}`)
+        .send({});
+      expect(photoOf(approved.body, "m_kavya")).toBe(suggested);
+    });
+
+    it("rejects files that are not JPEGs, and photo ids sent through a profile edit", async () => {
+      const master = await join(DEMO_FAMILY_CODE, "Harishbhai Patel", "master", DEMO_MASTER_PIN);
+      expect((await upload(master, "m_kavya", Buffer.from("<svg onload=alert(1)>"))).status).toBe(400);
+      expect((await upload(master, "m_kavya", picture, "image/png")).status).toBe(400);
+      expect((await upload(master, "nobody")).status).toBe(404);
+      const edited = await request(appBundle.app)
+        .patch(`/api/families/${DEMO_FAMILY_CODE}/members/m_kavya`)
+        .set("Authorization", `Bearer ${master}`)
+        .send({ patch: { nickname: "Kavu", photo: "made-up" } });
+      expect(photoOf(edited.body, "m_kavya")).toBeUndefined();
+    });
   });
 });

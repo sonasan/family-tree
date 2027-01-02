@@ -104,6 +104,11 @@ export const HERITAGE_AVATAR_COLORS = [
   "#4A6B4E"
 ] as const;
 
+/** New people start with a random medallion colour; it can be changed on their profile. */
+export function randomMedallionColor(): string {
+  return HERITAGE_AVATAR_COLORS[Math.floor(Math.random() * HERITAGE_AVATAR_COLORS.length)];
+}
+
 export interface SubTree {
   id: string;
   name: string;
@@ -133,6 +138,8 @@ export interface MemberNode {
   profession?: string;
   bio?: string;
   avatar?: CharacterAppearance;
+  /** Id of the profile photo, stored by the server as a file. Empty if it was removed. */
+  photo?: string;
   generation: number;
   avatarColor: string;
   parentIds: string[];
@@ -177,6 +184,7 @@ export interface UpdateMemberPayload {
       | "profession"
       | "bio"
       | "avatar"
+      | "photo"
       | "generation"
       | "avatarColor"
     >
@@ -362,7 +370,6 @@ export interface KinshipResult {
 export interface FamilyInsights {
   totalMembers: number;
   totalSubTrees: number;
-  generationsCount: number;
   livingCount: number;
   ancestorCount: number;
   topGams: { name: string; count: number }[];
