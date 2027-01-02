@@ -148,7 +148,12 @@ export function SettingsModal({
               <KeyRound className="w-4 h-4 text-[#F0B94B]" />
               Change My Password
             </div>
-            <input type="hidden" autoComplete="username" value={currentUser.displayName} readOnly />
+            {currentUser.username && (
+              <p className="text-xs text-[#E6C687]/80">
+                You log in as <span className="font-mono text-[#FAF3E6]">{currentUser.username}</span>
+              </p>
+            )}
+            <input type="hidden" autoComplete="username" value={currentUser.username ?? ""} readOnly />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="text-xs text-[#E6C687]/80 space-y-1">
                 <span>Current password</span>
@@ -211,6 +216,9 @@ export function SettingsModal({
                             <span className="ml-2 text-[10px] text-[#7DE2DE]">(You)</span>
                           )}
                         </div>
+                        {u.username && (
+                          <div className="font-mono text-[11px] text-[#E6C687]/85 truncate">{u.username}</div>
+                        )}
                         <div className="mt-1">
                           <RoleBadge role={u.role} />
                           {!u.hasPassword && (

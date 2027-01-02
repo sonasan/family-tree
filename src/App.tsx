@@ -118,7 +118,10 @@ export function App() {
         setState(nextState);
         const refreshedUser = nextState.users.find((u) => u.id === session.user.id);
         if (refreshedUser) {
-          setSession((prev) => (prev ? { ...prev, user: refreshedUser } : null));
+          // The shared state leaves out usernames unless you are an admin.
+          setSession((prev) =>
+            prev ? { ...prev, user: { ...refreshedUser, username: prev.user.username } } : null
+          );
         }
       },
       onPresence: (presence) => {
@@ -201,7 +204,8 @@ export function App() {
 
   const currentUser: FamilyUser | null = useMemo(() => {
     if (!session) return null;
-    return state?.users.find((u) => u.id === session.user.id) ?? session.user;
+    const shared = state?.users.find((u) => u.id === session.user.id);
+    return shared ? { ...shared, username: session.user.username } : session.user;
   }, [session, state?.users]);
 
   const selectedMember = useMemo(() => {
