@@ -259,10 +259,25 @@ export const api = {
     );
   },
 
+  /** Gives back the account that had the profile. */
+  removeClaim(code: string, memberId: string) {
+    return request<{ user: FamilyUser; state: PublicFamilyState }>(
+      `/api/families/${encodeURIComponent(code)}/members/${encodeURIComponent(memberId)}/claim`,
+      { method: "DELETE" }
+    );
+  },
+
   updateUserRole(code: string, userId: string, role: Role) {
     return request<{ updatedUser: FamilyUser; state: PublicFamilyState }>(
       `/api/families/${encodeURIComponent(code)}/users/${encodeURIComponent(userId)}/role`,
       { method: "PATCH", body: { role } }
+    );
+  },
+
+  removeUser(code: string, userId: string) {
+    return request<{ displayName: string; state: PublicFamilyState }>(
+      `/api/families/${encodeURIComponent(code)}/users/${encodeURIComponent(userId)}`,
+      { method: "DELETE" }
     );
   },
 

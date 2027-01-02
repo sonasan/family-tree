@@ -1,5 +1,5 @@
 /**
- * Makes a password link from the server, for a family whose only master forgot their password.
+ * Makes a password link from the server, for a family whose only admin forgot their password.
  * Stop the app first: it keeps the data in memory and would overwrite the change.
  *
  *   npm run reset-link -- PATEL-2026 "Kush Patel" https://your-site.example

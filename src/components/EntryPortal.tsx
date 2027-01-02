@@ -6,7 +6,7 @@ import type { ResetLink } from "../../shared/resetLink.js";
 import { MandalaCrest, ToranDivider } from "./HeritageOrnaments.js";
 
 interface EntryPortalProps {
-  /** Set when someone opened a password link from their Family Master. */
+  /** Set when someone opened a password link from their Family Admin. */
   resetLink: ResetLink | null;
   onCancelReset: () => void;
   onAuthenticated: (session: SessionInfo, state: PublicFamilyState) => void;
@@ -241,7 +241,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                   {mode === "pin" && (
                     <div>
                       <label htmlFor="master-pin" className={labelClass}>
-                        Master PIN
+                        Admin PIN
                       </label>
                       <input
                         id="master-pin"
@@ -253,7 +253,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                         className={inputClass}
                       />
                       <p className="mt-1.5 text-xs text-[#E6C687]/75">
-                        For Family Masters from before accounts had passwords. You only do this once.
+                        For Family Admins from before accounts had passwords. It used to be called the Master PIN. You only do this once.
                       </p>
                     </div>
                   )}
@@ -263,7 +263,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                   {mode === "signup" && (
                     <p className="text-xs text-[#E6C687]/75 leading-relaxed">
                       Ask a relative for your Family Code. New accounts are normal members, and a Kula
-                      Pramukh (Family Master) can give you more access later.
+                      Pramukh (Family Admin) can give you more access later.
                     </p>
                   )}
 
@@ -294,7 +294,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                         onClick={() => switchMode("pin")}
                         className="underline hover:text-[#FAF3E6] cursor-pointer"
                       >
-                        Set a password with your Master PIN
+                        Set a password with your Admin PIN
                       </button>
                     </div>
                   )}
@@ -468,7 +468,7 @@ export function EntryPortal({ resetLink, onCancelReset, onAuthenticated }: Entry
                 >
                   <div>
                     <div className="font-heritage text-xs font-semibold text-[#F0B94B]">
-                      Kula Pramukh · Family Master
+                      Kula Pramukh · Family Admin
                     </div>
                     <div className="text-[11px] text-[#E6C687]/80">
                       Harishbhai Patel

@@ -86,7 +86,7 @@ describe("accounts and logging in", () => {
   });
 
   describe("roles", () => {
-    it("lets only masters promote, and a new master can make more masters", async () => {
+    it("lets only admins promote, and a new admin can make more admins", async () => {
       const asha = await signUp(app(), CODE, "Asha Patel");
       const ravi = await signUp(app(), CODE, "Ravi Patel");
       const ashaId = asha.body.session.user.id;
@@ -108,8 +108,78 @@ describe("accounts and logging in", () => {
       expect(again.body.session.user.role).toBe("editor");
     });
 
-    it("always leaves one master", async () => {
+    it("always leaves one admin", async () => {
       expect((await setRole(master, founderId, "member")).status).toBe(400);
+    });
+  });
+
+  describe("removing an account", () => {
+    const remove = (cookie: string, userId: string) =>
+      request(app()).delete(`/api/families/${CODE}/users/${userId}`).set("Cookie", cookie);
+    const family = () => bundle.store.getFamilyRecord(CODE);
+
+    it("is only for admins, and not for their own account", async () => {
+      const asha = await signUp(app(), CODE, "Asha Patel");
+      const ravi = await signUp(app(), CODE, "Ravi Patel");
+      const raviId = ravi.body.session.user.id;
+      expect((await remove(cookieOf(asha), raviId)).status).toBe(403);
+      await setRole(master, asha.body.session.user.id, "editor");
+      expect((await remove(cookieOf(asha), raviId)).status).toBe(403);
+      expect((await remove(master, founderId)).status).toBe(400);
+      expect((await remove(master, "usr_nobody")).status).toBe(404);
+      expect(family().users).toHaveLength(3);
+    });
+
+    it("ends logins, password links and claims, but keeps the person and their changes", async () => {
+      const asha = await signUp(app(), CODE, "Asha Patel");
+      const ashaId = asha.body.session.user.id;
+      const added = await request(app())
+        .post(`/api/families/${CODE}/members`)
+        .set("Cookie", master)
+        .send({ member: { fullName: "Asha Patel" } });
+      const memberId = added.body.createdMemberId;
+      const claim = (cookie: string) =>
+        request(app()).post(`/api/families/${CODE}/members/${memberId}/claim`).set("Cookie", cookie);
+      const asked = await claim(cookieOf(asha));
+      await request(app())
+        .post(`/api/families/${CODE}/proposals/${asked.body.proposal.id}/approve`)
+        .set("Cookie", master);
+      await request(app())
+        .patch(`/api/families/${CODE}/members/${memberId}`)
+        .set("Cookie", cookieOf(asha))
+        .send({ patch: { currentCity: "Surat" } });
+      const { resetCode } = (await makeLink(master, ashaId)).body;
+
+      const removed = await remove(master, ashaId);
+      expect(removed.status).toBe(200);
+      expect(removed.body.state.users.map((u: any) => u.id)).toEqual([founderId]);
+      expect(await whoAmI(cookieOf(asha))).toBeNull();
+      expect((await logIn(app(), CODE, "Asha Patel", PASSWORD)).status).toBe(403);
+      expect((await useLink(resetCode, "my-new-password")).status).toBe(403);
+      const person = family().members.find((m) => m.id === memberId)!;
+      expect(person).toMatchObject({ fullName: "Asha Patel", currentCity: "Surat" });
+      expect(person.claimedByUserId).toBeUndefined();
+
+      // Signing up again starts from nothing.
+      const again = await signUp(app(), CODE, "Asha Patel");
+      expect(again.body.session.user.role).toBe("member");
+      expect(again.body.session.user.claimedMemberId).toBeUndefined();
+    });
+
+    it("drops a claim that was still waiting", async () => {
+      const asha = await signUp(app(), CODE, "Asha Patel");
+      const member = (
+        await request(app())
+          .post(`/api/families/${CODE}/members`)
+          .set("Cookie", master)
+          .send({ member: { fullName: "Asha Patel" } })
+      ).body.createdMemberId;
+      await request(app())
+        .post(`/api/families/${CODE}/members/${member}/claim`)
+        .set("Cookie", cookieOf(asha));
+      expect(family().proposals).toHaveLength(1);
+      await remove(master, asha.body.session.user.id);
+      expect(family().proposals).toHaveLength(0);
     });
   });
 
@@ -188,7 +258,7 @@ describe("accounts and logging in", () => {
   });
 
   describe("password links", () => {
-    it("are made only by masters, work once and end the old logins", async () => {
+    it("are made only by admins, work once and end the old logins", async () => {
       const asha = await signUp(app(), CODE, "Asha Patel");
       const ashaId = asha.body.session.user.id;
       expect((await makeLink(cookieOf(asha), founderId)).status).toBe(403);
@@ -247,8 +317,8 @@ describe("accounts and logging in", () => {
       bundle = createApp({ storePath });
     });
 
-    it("lets each old master set a password with the PIN once, then drops the PIN", async () => {
-      expect((await logIn(app(), CODE, FOUNDER, "anything")).body.error).toMatch(/Master PIN/);
+    it("lets each old admin set a password with the PIN once, then drops the PIN", async () => {
+      expect((await logIn(app(), CODE, FOUNDER, "anything")).body.error).toMatch(/Admin PIN/);
       expect((await pinLogin(FOUNDER, "0000")).status).toBe(403);
       const first = await pinLogin(FOUNDER, "4321");
       expect(first.status).toBe(200);
@@ -261,7 +331,7 @@ describe("accounts and logging in", () => {
       expect(bundle.store.getFamilyRecord(CODE).masterPin).toBeUndefined();
     });
 
-    it("gives the PIN no power over normal members, who need a link from a master", async () => {
+    it("gives the PIN no power over normal members, who need a link from an admin", async () => {
       expect((await pinLogin("Asha Patel", "4321")).status).toBe(403);
       expect((await pinLogin("Nobody", "4321")).status).toBe(403);
       expect((await signUp(app(), CODE, "Asha Patel")).status).toBe(409);

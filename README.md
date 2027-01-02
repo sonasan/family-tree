@@ -18,12 +18,12 @@ An all-3D interactive **Gujarati Banyan Treehouse Village (*Vata Vriksha*)** mul
   - Floating compact heritage nameplates hover cleanly above each roof; clicking any treehouse or nameplate smoothly flies the camera up to that pavilion and opens their Profile Drawer, while kinship traces illuminate golden sap trails along the connecting wooden branches.
 - **Old Gujarati Cultural Theme & Roles:**
   - Patola silk & sandstone haveli palette (marigold gold `#D4942A`, sindoor crimson `#9E2A2B`, royal velvet indigo `#140D19`, warm parchment `#FAF3E6`, peacock teal `#1F6E6C`) with `Cinzel`, `Cormorant Garamond`, `Plus Jakarta Sans`, and `Noto Serif Gujarati` (`સમાજ`).
-  - **Kula Pramukh** (`કુળ પ્રમુખ` · *Family Master*): Full stewardship—approves/rejects proposals, manages member roles, toggles strict approval mode, and restores any previous version.
+  - **Kula Pramukh** (`કુળ પ્રમુખ` · *Family Admin*): Full stewardship—approves/rejects proposals, manages member roles, toggles strict approval mode, and restores any previous version.
   - **Vansha Lekhak** (`વંશ લેખક` · *Editor*): Can add and link family members directly, or submit through the approval queue when Strict Approval Mode is enabled.
-  - **Sadasya** (`સદસ્ય` · *Member · Read-Only*): Explore 2D & 3D views, claim their own personal profile (a Kula Pramukh approves the claim) and then update it directly, and submit relative additions/edits for Kula Pramukh approval.
+  - **Sadasya** (`સદસ્ય` · *Member · Read-Only*): Explore 2D & 3D views, claim their own personal profile (a Kula Pramukh approves the claim and can unlink the account again) and then update it directly, and submit relative additions/edits for Kula Pramukh approval.
 - **Real-Time Multiplayer & Version Control:**
   - Live updates and active viewer/editor presence across browser tabs via **Server-Sent Events (SSE)**.
-  - Every direct or approved mutation creates an immutable version snapshot (`v1`, `v2`, ...) with author, timestamp, summary, diff pills (`+Added`, `~Modified`, `-Removed`), and safe non-destructive rollback.
+  - Every direct or approved mutation creates an immutable version snapshot (`v1`, `v2`, ...) with author, timestamp, summary, diff pills (`+Added`, `~Modified`, `-Removed`), and safe non-destructive rollback. Only a Kula Pramukh can see this history.
 - **Accounts & Create New Tree:**
   - Sign up with your **Family Code**, name and a password, or create your own private family tree and become its first Kula Pramukh. See [Accounts](#accounts).
 
@@ -45,7 +45,7 @@ On first boot, the server seeds a 4-generation sample Gujarati family (**Desai�
 
 | Role | Gujarati Title | Demo Name | Family Code | Password |
 | --- | --- | --- | --- | --- |
-| Family Master | **Kula Pramukh** | Harishbhai Patel | `SAMAJ-1947` | `samaj-demo` |
+| Family Admin | **Kula Pramukh** | Harishbhai Patel | `SAMAJ-1947` | `samaj-demo` |
 | Editor | **Vansha Lekhak** | Priya Patel | `SAMAJ-1947` | `samaj-demo` |
 | Member (Read-Only + Suggestions) | **Sadasya** | Aarav Patel | `SAMAJ-1947` | `samaj-demo` |
 
@@ -59,9 +59,11 @@ These logins are public, so do not keep real family details in the demo families
 
 - **Signing up:** Anyone with the Family Code can create an account. Every new account is a normal member (Sadasya); only the person who creates a family starts as its Kula Pramukh.
 - **Roles:** Only a Kula Pramukh can change them, under Settings, and can make others Kula Pramukh too.
+- **Unlinking an account from a person:** A Kula Pramukh can do this under Settings or on the person's profile. Both the account and the person stay.
+- **Removing an account:** A Kula Pramukh can do this under Settings. The person is logged out at once, while their place in the tree and their past changes stay. Anyone who has the Family Code can still sign up again as a new member.
 - **Forgotten passwords:** A Kula Pramukh makes a one-time password link under Settings and sends it to the person. It lasts 3 days.
 - **If the only Kula Pramukh is locked out:** Stop the app and run `npm run reset-link -- PATEL-2026 "Kush Patel" https://your-site.example` on the server, then start it again and open the link.
-- **Families from before passwords:** Each existing Kula Pramukh chooses "Set a password with your Master PIN" on the login page once. Everyone else needs a password link from them. Editor PINs are gone.
+- **Families from before passwords:** Each existing Kula Pramukh chooses "Set a password with your Admin PIN" on the login page once. Everyone else needs a password link from them. Editor PINs are gone.
 - **Logins** last 30 days in a cookie that page scripts cannot read. Passwords are stored hashed, and 10 wrong tries lock an account's login for 15 minutes. Serve the site over HTTPS.
 - **Email** is not used. To add it later, give `UserCredentials` in `shared/types.ts` an email field and send the same password links by email.
 

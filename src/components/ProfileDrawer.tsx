@@ -49,6 +49,7 @@ interface ProfileDrawerProps {
   onSelectMember: (memberId: string) => void;
   onBranchSubTree: (memberId: string) => void;
   onClaimProfile: (memberId: string) => Promise<void>;
+  onRemoveClaim: (memberId: string) => Promise<void>;
   onUpdateMember: (memberId: string, patch: Partial<MemberNode>) => Promise<void>;
   photoUrl: (photo?: string) => string | undefined;
   /** Sets the profile photo, or removes it when there is no file */
@@ -80,6 +81,7 @@ export function ProfileDrawer({
   onSelectMember,
   onBranchSubTree,
   onClaimProfile,
+  onRemoveClaim,
   onUpdateMember,
   photoUrl,
   onChangePhoto,
@@ -169,8 +171,7 @@ export function ProfileDrawer({
       p.action.payload.memberId === member.id &&
       p.submittedByUserId === currentUser.id
   );
-  const claimedByOther =
-    Boolean(member.claimedByUserId) && member.claimedByUserId !== currentUser.id;
+  const claimHolder = state.users.find((u) => u.claimedMemberId === member.id);
 
   const canEditDirectly =
     currentUser.role === "master" ||
@@ -311,15 +312,15 @@ export function ProfileDrawer({
         </div>
 
         {/* Claim Profile Action */}
-        <div className="mt-3.5 flex items-center justify-between gap-2">
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
           {isOwnProfile ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7DE2DE] bg-[#1F6E6C]/25 border border-[#1F6E6C]/60 rounded-full px-3 py-1">
               <CheckCircle2 className="w-3.5 h-3.5" />
               Claimed as Your Personal Profile
             </span>
-          ) : claimedByOther ? (
-            <span className="text-[11px] text-[#E6C687]/65">
-              Profile claimed by a family member
+          ) : claimHolder ? (
+            <span className="text-[11px] text-[#E6C687]/85">
+              Profile claimed by {claimHolder.displayName}
             </span>
           ) : claimPending ? (
             <span className="text-[11px] text-[#F5CE75]">
@@ -341,6 +342,27 @@ export function ProfileDrawer({
             >
               <UserCheck className="w-3.5 h-3.5" />
               Claim as My Profile
+            </button>
+          )}
+          {claimHolder && currentUser.role === "master" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                const question = isOwnProfile
+                  ? "Unlink your account from this profile?"
+                  : `Unlink the account of ${claimHolder.displayName} from this profile? They will need approval to change it again. Changes they already made stay.`;
+                if (!window.confirm(question)) return;
+                setBusy(true);
+                try {
+                  await onRemoveClaim(member.id);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="text-xs font-semibold text-[#F6B4B5] border border-[#9E2A2B]/70 hover:bg-[#9E2A2B]/30 rounded-full px-3 py-1 transition cursor-pointer disabled:opacity-50"
+            >
+              {isOwnProfile ? "Unlink My Account" : "Unlink Account"}
             </button>
           )}
         </div>

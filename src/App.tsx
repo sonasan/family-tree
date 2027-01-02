@@ -7,7 +7,8 @@ import type {
   PublicFamilyState,
   RelationType,
   Role,
-  SessionInfo
+  SessionInfo,
+  TreeVersion
 } from "../shared/types.js";
 import { buildResetLink, readResetLink, type ResetLink } from "../shared/resetLink.js";
 import { api, ApiError } from "./api.js";
@@ -40,6 +41,11 @@ function tellOtherTabs() {
   }
 }
 
+/** Only admins are told which version a change became. */
+function versionNote(version?: TreeVersion): string {
+  return version ? ` (v${version.versionNumber})` : "";
+}
+
 export function App() {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [startup, setStartup] = useState<"loading" | "ready" | "offline">("loading");
@@ -51,7 +57,7 @@ export function App() {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [linkRequest, setLinkRequest] = useState<{ relation: RelationType } | null>(null);
   const [focusedSubTreeId, setFocusedSubTreeId] = useState<string | "all">("all");
-  const [activeDrawer, setActiveDrawer] = useState<"none" | "approvals" | "versions">("none");
+  const [openDrawer, setActiveDrawer] = useState<"none" | "approvals" | "versions">("none");
   const [showAddModal, setShowAddModal] = useState(false);
   const [showSubTreeModal, setShowSubTreeModal] = useState(false);
   const [subTreeBridgeMemberId, setSubTreeBridgeMemberId] = useState<string | undefined>(undefined);
@@ -257,6 +263,17 @@ export function App() {
     );
   }
 
+  // Someone who stops being an admin loses the history, even while it is open.
+  const activeDrawer =
+    openDrawer === "versions" && currentUser.role !== "master" ? "none" : openDrawer;
+
+  const handleRemoveClaim = (memberId: string) =>
+    runAction(async () => {
+      const res = await api.removeClaim(session.familyCode, memberId);
+      setState(res.state);
+      showToast(`Unlinked the account of ${res.user.displayName}.`);
+    });
+
   const photoUrl = (photo?: string) =>
     photo ? api.photoUrl(session.familyCode, photo) : undefined;
 
@@ -446,8 +463,8 @@ export function App() {
                   !res.applied
                     ? "Photo change submitted to Kula Pramukh Approval Queue."
                     : picture
-                      ? `Photo saved (v${res.version?.versionNumber}).`
-                      : `Photo removed (v${res.version?.versionNumber}).`
+                      ? `Photo saved${versionNote(res.version)}.`
+                      : `Photo removed${versionNote(res.version)}.`
                 );
               })
             }
@@ -469,6 +486,7 @@ export function App() {
                 );
               })
             }
+            onRemoveClaim={handleRemoveClaim}
             onUpdateMember={(memberId, patch) =>
               runAction(async () => {
                 const res = await api.updateMember(
@@ -479,7 +497,7 @@ export function App() {
                 setState(res.state);
                 showToast(
                   res.applied
-                    ? `Saved changes (v${res.version?.versionNumber}).`
+                    ? `Saved changes${versionNote(res.version)}.`
                     : "Edit submitted to Kula Pramukh Approval Queue."
                 );
               })
@@ -491,7 +509,7 @@ export function App() {
                 if (res.applied) setSelectedMemberId(null);
                 showToast(
                   res.applied
-                    ? `Treehouse removed (v${res.version?.versionNumber}).`
+                    ? `Treehouse removed${versionNote(res.version)}.`
                     : "Removal proposal sent to Kula Pramukh."
                 );
               })
@@ -506,7 +524,7 @@ export function App() {
                 setState(res.state);
                 showToast(
                   res.applied
-                    ? `Relative linked (v${res.version?.versionNumber}).`
+                    ? `Relative linked${versionNote(res.version)}.`
                     : "Relationship link submitted for Kula Pramukh approval."
                 );
               })
@@ -521,7 +539,7 @@ export function App() {
                 setState(res.state);
                 showToast(
                   res.applied
-                    ? `Link removed (v${res.version?.versionNumber}).`
+                    ? `Link removed${versionNote(res.version)}.`
                     : "Link removal submitted for Kula Pramukh approval."
                 );
               })
@@ -539,7 +557,7 @@ export function App() {
                 }
                 showToast(
                   res.applied
-                    ? `Built treehouse for ${member.fullName} (v${res.version?.versionNumber}).`
+                    ? `Built treehouse for ${member.fullName}${versionNote(res.version)}.`
                     : `Proposal to add ${member.fullName} sent to Kula Pramukh.`
                 );
               })
@@ -585,7 +603,6 @@ export function App() {
         {activeDrawer === "versions" && (
           <VersionsDrawer
             versions={state.versions}
-            currentUser={currentUser}
             onClose={() => setActiveDrawer("none")}
             onRestore={(versionId) =>
               runAction(async () => {
@@ -619,7 +636,7 @@ export function App() {
               }
               showToast(
                 res.applied
-                  ? `Built treehouse for ${member.fullName} (v${res.version?.versionNumber}).`
+                  ? `Built treehouse for ${member.fullName}${versionNote(res.version)}.`
                   : `Proposal to add ${member.fullName} sent for approval.`
               );
             })
@@ -643,7 +660,7 @@ export function App() {
               }
               showToast(
                 res.applied
-                  ? `Planted ${payload.subTree.name} Banyan tree (v${res.version?.versionNumber})!`
+                  ? `Planted ${payload.subTree.name} Banyan tree${versionNote(res.version)}!`
                   : `Sub-tree proposal for ${payload.subTree.name} sent to Kula Pramukh.`
               );
             })
@@ -705,6 +722,14 @@ export function App() {
               );
               setState(res.state);
               showToast(`Updated role for ${res.updatedUser.displayName}.`);
+            })
+          }
+          onRemoveClaim={handleRemoveClaim}
+          onRemoveUser={(userId) =>
+            runAction(async () => {
+              const res = await api.removeUser(session.familyCode, userId);
+              setState(res.state);
+              showToast(`Removed the account of ${res.displayName}.`);
             })
           }
           onCreateResetLink={async (userId) => {

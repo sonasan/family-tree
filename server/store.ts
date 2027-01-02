@@ -231,7 +231,8 @@ export class FamilyStore {
     return ensureSubTreesMigrated(fam);
   }
 
-  toPublicState(fam: FamilyTreeRecord, presence: PresenceUser[] = []): PublicFamilyState {
+  /** What someone with this role may see of the family. */
+  toPublicState(fam: FamilyTreeRecord, role: Role, presence: PresenceUser[] = []): PublicFamilyState {
     ensureSubTreesMigrated(fam);
     return {
       code: fam.code,
@@ -246,7 +247,7 @@ export class FamilyStore {
       members: fam.members,
       users: fam.users.map((u) => ({ ...u, hasPassword: this.hasPassword(fam, u.id) })),
       proposals: fam.proposals,
-      versions: fam.versions,
+      versions: role === "master" ? fam.versions : [],
       presence
     };
   }
@@ -439,7 +440,7 @@ export class FamilyStore {
     this.attempts.clear(key);
   }
 
-  /** New accounts are always normal members. Only a master can change that, in Settings. */
+  /** New accounts are always normal members. Only an admin can change that, in Settings. */
   signUp(input: { code: string; displayName: string; password: string }): NewSession {
     const family = this.getFamilyRecord(asText(input.code));
     const displayName = this.checkNewName(input.displayName);
@@ -473,8 +474,8 @@ export class FamilyStore {
     if (!stored) {
       throw new StoreError(
         user.role === "master" && family.masterPin
-          ? 'This account has no password yet. Choose "Set a password with your Master PIN" below.'
-          : "This account has no password yet. Ask your Kula Pramukh (Family Master) for a password link.",
+          ? 'This account has no password yet. Choose "Set a password with your Admin PIN" below.'
+          : "This account has no password yet. Ask your Kula Pramukh (Family Admin) for a password link.",
         403
       );
     }
@@ -493,7 +494,7 @@ export class FamilyStore {
     }
   }
 
-  /** For masters from before passwords. The PIN stops working once they have all set one. */
+  /** For admins from before passwords. The PIN stops working once they have all set one. */
   setMasterPassword(input: {
     code: string;
     displayName: string;
@@ -507,7 +508,7 @@ export class FamilyStore {
       `pin:${family.code}`,
       () =>
         Boolean(eligible && family.masterPin) && asText(input.masterPin).trim() === family.masterPin,
-      "That name and Master PIN do not match an account that still needs a password."
+      "That name and Admin PIN do not match an account that still needs a password."
     );
     return this.setPassword(family, user!, input.password);
   }
@@ -657,7 +658,7 @@ export class FamilyStore {
     reviewNote?: string
   ): { proposal: ApprovalProposal; version?: TreeVersion } {
     if (master.role !== "master") {
-      throw new StoreError("Only Kula Pramukh (Family Master) can approve proposals.", 403);
+      throw new StoreError("Only Kula Pramukh (Family Admin) can approve proposals.", 403);
     }
     const proposal = family.proposals.find((p) => p.id === proposalId);
     if (!proposal) {
@@ -715,7 +716,7 @@ export class FamilyStore {
     reviewNote?: string
   ): ApprovalProposal {
     if (master.role !== "master") {
-      throw new StoreError("Only Kula Pramukh (Family Master) can reject proposals.", 403);
+      throw new StoreError("Only Kula Pramukh (Family Admin) can reject proposals.", 403);
     }
     const proposal = family.proposals.find((p) => p.id === proposalId);
     if (!proposal) {
@@ -739,7 +740,7 @@ export class FamilyStore {
     versionId: string
   ): TreeVersion {
     if (master.role !== "master") {
-      throw new StoreError("Only Kula Pramukh (Family Master) can restore previous versions.", 403);
+      throw new StoreError("Only Kula Pramukh (Family Admin) can restore previous versions.", 403);
     }
     const target = family.versions.find((v) => v.id === versionId);
     if (!target) {
@@ -770,7 +771,7 @@ export class FamilyStore {
     return newVersion;
   }
 
-  /** Masters claim a profile directly. Everyone else's claim waits for a master to approve it. */
+  /** Admins claim a profile directly. Everyone else's claim waits for an admin to approve it. */
   claimProfile(
     family: FamilyTreeRecord,
     user: FamilyUser,
@@ -828,11 +829,59 @@ export class FamilyStore {
     this.markClaimedMembers(family);
   }
 
+  /** Takes a profile back from whoever claimed it. What they already changed on it stays. */
+  removeClaim(family: FamilyTreeRecord, master: FamilyUser, memberId: string): FamilyUser {
+    if (master.role !== "master") {
+      throw new StoreError("Only Kula Pramukh (Family Admin) can take back a claim.", 403);
+    }
+    const holder = family.users.find((u) => u.claimedMemberId === memberId);
+    if (!holder) {
+      throw new StoreError("Nobody has claimed this profile.", 404);
+    }
+    holder.claimedMemberId = undefined;
+    this.markClaimedMembers(family);
+    this.persist();
+    return holder;
+  }
+
   /** The accounts decide who has which profile. The tree only repeats it for display. */
   private markClaimedMembers(family: FamilyTreeRecord): void {
     for (const member of family.members) {
       member.claimedByUserId = family.users.find((u) => u.claimedMemberId === member.id)?.id;
     }
+  }
+
+  /**
+   * Deletes someone's account and ends their logins. The person in the tree stays, without a claim,
+   * and so do the changes they made or suggested.
+   */
+  removeUser(family: FamilyTreeRecord, master: FamilyUser, targetUserId: string): FamilyUser {
+    if (master.role !== "master") {
+      throw new StoreError("Only Kula Pramukh (Family Admin) can remove accounts.", 403);
+    }
+    const target = family.users.find((u) => u.id === targetUserId);
+    if (!target) {
+      throw new StoreError("User not found.", 404);
+    }
+    // This also means that a family always keeps an admin.
+    if (target.id === master.id) {
+      throw new StoreError("You cannot remove your own account. Ask another Kula Pramukh.", 400);
+    }
+    family.users = family.users.filter((u) => u !== target);
+    delete family.credentials[target.id];
+    this.endSessions(family, target.id);
+    family.proposals = family.proposals.filter(
+      (p) =>
+        !(
+          p.status === "pending" &&
+          p.action.type === "claim_profile" &&
+          p.submittedByUserId === target.id
+        )
+    );
+    this.markClaimedMembers(family);
+    this.dropUnusedMasterPin(family);
+    this.persist();
+    return target;
   }
 
   updateUserRole(
@@ -842,7 +891,7 @@ export class FamilyStore {
     newRole: Role
   ): FamilyUser {
     if (master.role !== "master") {
-      throw new StoreError("Only Kula Pramukh (Family Master) can change member roles.", 403);
+      throw new StoreError("Only Kula Pramukh (Family Admin) can change member roles.", 403);
     }
     const target = family.users.find((u) => u.id === targetUserId);
     if (!target) {
@@ -850,7 +899,7 @@ export class FamilyStore {
     }
     if (newRole === "master" && target.role !== "master" && !this.hasPassword(family, target.id)) {
       throw new StoreError(
-        `${target.displayName} has no password yet. Send them a password link before making them a master.`,
+        `${target.displayName} has no password yet. Send them a password link before making them an admin.`,
         400
       );
     }
@@ -859,7 +908,7 @@ export class FamilyStore {
         (u) => u.role === "master" && u.id !== master.id && this.hasPassword(family, u.id)
       );
       if (otherMasters.length === 0) {
-        throw new StoreError("At least one Kula Pramukh (Family Master) must remain.", 400);
+        throw new StoreError("At least one Kula Pramukh (Family Admin) must remain.", 400);
       }
     }
     target.role = newRole;
@@ -878,7 +927,7 @@ export class FamilyStore {
     }
   ): FamilyTreeRecord {
     if (master.role !== "master") {
-      throw new StoreError("Only Kula Pramukh (Family Master) can update tree settings.", 403);
+      throw new StoreError("Only Kula Pramukh (Family Admin) can update tree settings.", 403);
     }
     if (typeof patch.name === "string" && patch.name.trim()) family.name = patch.name.trim();
     if (typeof patch.ancestralGam === "string") family.ancestralGam = patch.ancestralGam.trim();
