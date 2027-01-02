@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Calendar,
+  Camera,
   CheckCircle2,
   Edit3,
   Heart,
@@ -49,6 +50,9 @@ interface ProfileDrawerProps {
   onBranchSubTree: (memberId: string) => void;
   onClaimProfile: (memberId: string) => Promise<void>;
   onUpdateMember: (memberId: string, patch: Partial<MemberNode>) => Promise<void>;
+  photoUrl: (photo?: string) => string | undefined;
+  /** Sets the profile photo, or removes it when there is no file */
+  onChangePhoto: (memberId: string, file: File | null) => Promise<void>;
   onDeleteMember: (memberId: string) => Promise<void>;
   onLinkExisting: (
     sourceMemberId: string,
@@ -77,6 +81,8 @@ export function ProfileDrawer({
   onBranchSubTree,
   onClaimProfile,
   onUpdateMember,
+  photoUrl,
+  onChangePhoto,
   onDeleteMember,
   onLinkExisting,
   onUnlink,
@@ -193,6 +199,16 @@ export function ProfileDrawer({
     }
   };
 
+  const photoInput = useRef<HTMLInputElement | null>(null);
+  const changePhoto = async (file: File | null) => {
+    setBusy(true);
+    try {
+      await onChangePhoto(member.id, file);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSaveAvatar = async () => {
     setBusy(true);
     try {
@@ -255,12 +271,11 @@ export function ProfileDrawer({
       <div className="p-5 border-b border-[#D4942A]/25 bg-gradient-to-br from-[#281933] to-[#1A1021]">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div
-              className="w-14 h-14 rounded-full shrink-0 flex items-center justify-center font-heritage text-xl font-bold text-[#FAF3E6] border-2 border-[#F0B94B] shadow-lg"
-              style={{ backgroundColor: member.avatarColor }}
-            >
-              {getInitials(member.fullName)}
-            </div>
+            <Portrait
+              member={member}
+              src={photoUrl(member.photo)}
+              className="w-16 h-16 text-xl border-2 border-[#F0B94B] shadow-lg"
+            />
             <div className="min-w-0">
               <h2 className="font-heritage text-lg font-bold text-[#FAF3E6] truncate">
                 {member.fullName}
@@ -315,6 +330,51 @@ export function ProfileDrawer({
             >
               <UserCheck className="w-3.5 h-3.5" />
               Claim as My Profile
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3 flex items-center gap-4 text-xs">
+          <input
+            ref={photoInput}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            aria-label={`Photo of ${member.fullName}`}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = ""; // so that the same file can be chosen again
+              if (file) void changePhoto(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => photoInput.current?.click()}
+            className="inline-flex items-center gap-1.5 font-semibold text-[#F5CE75] hover:text-white cursor-pointer disabled:opacity-50"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            {canEditDirectly
+              ? member.photo
+                ? "Change photo"
+                : "Add photo"
+              : member.photo
+                ? "Suggest a new photo"
+                : "Suggest a photo"}
+          </button>
+          {member.photo && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const question = canEditDirectly
+                  ? `Remove the photo of ${member.fullName}?`
+                  : `Ask the Kula Pramukh to remove the photo of ${member.fullName}?`;
+                if (window.confirm(question)) void changePhoto(null);
+              }}
+              className="text-[#F6B4B5] hover:text-white cursor-pointer disabled:opacity-50"
+            >
+              {canEditDirectly ? "Remove photo" : "Suggest removing it"}
             </button>
           )}
         </div>
@@ -443,24 +503,28 @@ export function ProfileDrawer({
                 title="Spouse · જીવનસાથી"
                 items={spouses}
                 icon={<Heart className="w-3.5 h-3.5 text-[#C53B3C]" />}
+                photoUrl={photoUrl}
                 onSelect={onSelectMember}
                 onUnlink={(rel) => handleUnlink(rel, "spouse")}
               />
               <RelationSection
                 title="Parents · માતા-પિતા"
                 items={parents}
+                photoUrl={photoUrl}
                 onSelect={onSelectMember}
                 onUnlink={(rel) => handleUnlink(rel, "parent")}
               />
               <RelationSection
                 title="Children · સંતાન"
                 items={children}
+                photoUrl={photoUrl}
                 onSelect={onSelectMember}
                 onUnlink={(rel) => handleUnlink(rel, "child")}
               />
               <RelationSection
                 title="Siblings · ભાઈ-બહેન"
                 items={siblings}
+                photoUrl={photoUrl}
                 onSelect={onSelectMember}
               />
             </div>
@@ -749,13 +813,29 @@ export function ProfileDrawer({
   );
 }
 
+/** Someone's photo, or their initials if there is none */
+function Portrait({ member, src, className }: { member: MemberNode; src?: string; className: string }) {
+  const shape = `rounded-full shrink-0 ${className}`;
+  if (src) return <img src={src} alt={member.fullName} className={`object-cover ${shape}`} />;
+  return (
+    <span
+      className={`flex items-center justify-center font-heritage font-bold text-[#FAF3E6] ${shape}`}
+      style={{ backgroundColor: member.avatarColor }}
+    >
+      {getInitials(member.fullName)}
+    </span>
+  );
+}
+
 function RelationSection({
   title,
   items,
   icon,
+  photoUrl,
   onSelect,
   onUnlink
 }: {
+  photoUrl: (photo?: string) => string | undefined;
   title: string;
   items: MemberNode[];
   icon?: React.ReactNode;
@@ -777,12 +857,11 @@ function RelationSection({
               onClick={() => onSelect(rel.id)}
               className="flex-1 min-w-0 text-left rounded-xl bg-[#251830] hover:bg-[#31203F] border border-[#D4942A]/25 px-3 py-2 flex items-center gap-2.5 transition cursor-pointer"
             >
-              <span
-                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-[11px] font-heritage font-bold text-[#FAF3E6] border border-[#D4942A]"
-                style={{ backgroundColor: rel.avatarColor }}
-              >
-                {getInitials(rel.fullName)}
-              </span>
+              <Portrait
+                member={rel}
+                src={photoUrl(rel.photo)}
+                className="w-7 h-7 text-[11px] border border-[#D4942A]"
+              />
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-[#FAF3E6] truncate">{rel.fullName}</div>
                 <div className="text-[10px] text-[#E6C687]/65 truncate">

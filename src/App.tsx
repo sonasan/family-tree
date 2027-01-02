@@ -20,6 +20,7 @@ import { SettingsModal } from "./components/SettingsModal.js";
 import { SubTreeModal } from "./components/SubTreeModal.js";
 import { TopBar } from "./components/TopBar.js";
 import { TreeView2D } from "./components/TreeView2D.js";
+import { toProfilePhoto } from "./photo.js";
 import { VersionsDrawer } from "./components/VersionsDrawer.js";
 
 // Three.js is large, so it only loads when someone opens the 3D village.
@@ -164,6 +165,9 @@ export function App() {
   if (!session || !state || !currentUser) {
     return <EntryPortal onAuthenticated={handleAuthenticated} />;
   }
+
+  const photoUrl = (photo?: string) =>
+    photo ? api.photoUrl(session.familyCode, session.token, photo) : undefined;
 
   const runAction = async (fn: () => Promise<void>) => {
     try {
@@ -348,6 +352,21 @@ export function App() {
             state={state}
             currentUser={currentUser}
             linkRequest={linkRequest}
+            photoUrl={photoUrl}
+            onChangePhoto={(memberId, file) =>
+              runAction(async () => {
+                const picture = file && (await toProfilePhoto(file));
+                const res = await api.setPhoto(session.familyCode, session.token, memberId, picture);
+                setState(res.state);
+                showToast(
+                  !res.applied
+                    ? "Photo change submitted to Kula Pramukh Approval Queue."
+                    : picture
+                      ? `Photo saved (v${res.version?.versionNumber}).`
+                      : `Photo removed (v${res.version?.versionNumber}).`
+                );
+              })
+            }
             onClose={() => setSelectedMemberId(null)}
             onSelectMember={(id) => setSelectedMemberId(id)}
             onBranchSubTree={(memberId) => {
@@ -444,6 +463,7 @@ export function App() {
         {activeDrawer === "approvals" && (
           <ApprovalsDrawer
             proposals={state.proposals}
+            photoUrl={photoUrl}
             currentUser={currentUser}
             onClose={() => setActiveDrawer("none")}
             onApprove={(proposalId, note) =>
