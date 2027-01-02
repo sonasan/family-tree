@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
-import type { ProposalAction, RelationType, Role } from "../shared/types.js";
+import { randomMedallionColor, type ProposalAction, type RelationType, type Role } from "../shared/types.js";
 import { SseHub } from "./sse.js";
 import { FamilyStore, StoreError } from "./store.js";
 
@@ -121,7 +121,7 @@ export function createApp(options?: { storePath?: string }) {
                 currentCity: founderMember.currentCity?.trim() || undefined,
                 bio: founderMember.bio?.trim() || undefined,
                 generation: Number(founderMember.generation) || 1,
-                avatarColor: founderMember.avatarColor || subTree.accentColor || "#1F6E6C",
+                avatarColor: founderMember.avatarColor || randomMedallionColor(),
                 parentIds: [],
                 spouseIds: []
               }
@@ -177,7 +177,7 @@ export function createApp(options?: { storePath?: string }) {
             avatar: member.avatar || undefined,
             bio: member.bio?.trim() || undefined,
             generation: Number(member.generation) || 1,
-            avatarColor: member.avatarColor || "#D4942A",
+            avatarColor: member.avatarColor || randomMedallionColor(),
             parentIds: Array.isArray(member.parentIds) ? member.parentIds : [],
             spouseIds: Array.isArray(member.spouseIds) ? member.spouseIds : []
           },

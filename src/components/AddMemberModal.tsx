@@ -3,6 +3,7 @@ import { UserPlus, X } from "lucide-react";
 import { nameWithYears } from "../../shared/genealogy.js";
 import {
   HERITAGE_AVATAR_COLORS,
+  randomMedallionColor,
   type FamilyUser,
   type MemberNode,
   type PublicFamilyState,
@@ -30,7 +31,7 @@ export function AddMemberModal({ state, currentUser, onClose, onSubmit }: AddMem
   const [bio, setBio] = useState("");
   const [linkToMemberId, setLinkToMemberId] = useState("");
   const [relationType, setRelationType] = useState<RelationType>("child");
-  const [avatarColor, setAvatarColor] = useState<string>(HERITAGE_AVATAR_COLORS[0]);
+  const [avatarColor, setAvatarColor] = useState(randomMedallionColor);
   const [busy, setBusy] = useState(false);
 
   const canApplyDirectly =

@@ -29,6 +29,7 @@ import {
 } from "../../shared/genealogy.js";
 import {
   HERITAGE_AVATAR_COLORS,
+  randomMedallionColor,
   type FamilyUser,
   type MemberNode,
   type PublicFamilyState,
@@ -226,10 +227,7 @@ export function ProfileDrawer({
             currentCity: newCurrentCity.trim() || undefined,
             bio: newBio.trim() || undefined,
             generation: inferredGen,
-            avatarColor:
-              HERITAGE_AVATAR_COLORS[
-                Math.floor(Math.random() * HERITAGE_AVATAR_COLORS.length)
-              ],
+            avatarColor: randomMedallionColor(),
             parentIds: [],
             spouseIds: []
           },

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { hasAncestryCycle, withDerivedGenerations } from "../shared/familyChart.js";
 import { applyProposalAction, computeMemberDiff } from "../shared/genealogy.js";
+import { randomMedallionColor } from "../shared/types.js";
 import type {
   ApprovalProposal,
   FamilyTreeRecord,
@@ -227,7 +228,7 @@ export class FamilyStore {
       currentCity: input.founderCurrentCity?.trim() || undefined,
       bio: "Founder & Kula Pramukh of this Samaj family tree.",
       generation: 1,
-      avatarColor: "#D4942A",
+      avatarColor: randomMedallionColor(),
       parentIds: [],
       spouseIds: [],
       claimedByUserId: userId,

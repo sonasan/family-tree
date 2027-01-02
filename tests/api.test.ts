@@ -4,6 +4,7 @@ import path from "node:path";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../server/app.js";
+import { HERITAGE_AVATAR_COLORS } from "../shared/types.js";
 import { DEMO_EDITOR_PIN, DEMO_FAMILY_CODE, DEMO_MASTER_PIN } from "../server/seed.js";
 
 describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Control", () => {
@@ -352,4 +353,27 @@ describe("Family Tree (Samaj) Multiplayer API, Sub-Trees, Approvals & Version Co
     expect(updated.avatar.hairStyle).toBe("turban");
     expect(updated.avatar.glasses).toBe(true);
   });
+
+  it("gives new people a random medallion colour unless one is chosen", async () => {
+    const { app } = appBundle;
+    const login = await request(app).post("/api/families/join").send({
+      code: DEMO_FAMILY_CODE,
+      displayName: "Harishbhai Patel",
+      requestedRole: "master",
+      pin: DEMO_MASTER_PIN
+    });
+    const add = async (avatarColor?: string): Promise<string> => {
+      const res = await request(app)
+        .post(`/api/families/${DEMO_FAMILY_CODE}/members`)
+        .set("Authorization", `Bearer ${login.body.session.token}`)
+        .send({ member: { fullName: "New Cousin", avatarColor } });
+      return res.body.state.members.at(-1).avatarColor;
+    };
+    const colors: string[] = [];
+    for (let i = 0; i < 30; i++) colors.push(await add());
+    expect(new Set(colors).size).toBeGreaterThan(1);
+    expect(colors.every((c) => (HERITAGE_AVATAR_COLORS as readonly string[]).includes(c))).toBe(true);
+    expect(await add("#123456")).toBe("#123456");
+  });
+
 });
