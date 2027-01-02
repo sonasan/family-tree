@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { ArrowRight, KeyRound, PlusCircle, ShieldCheck, Sparkles, Users } from "lucide-react";
-import { ROLE_META, type PublicFamilyState, type Role, type SessionInfo } from "../../shared/types.js";
+import { ArrowRight, KeyRound, PlusCircle, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
+import { MIN_PASSWORD_LENGTH, type PublicFamilyState, type SessionInfo } from "../../shared/types.js";
 import { api } from "../api.js";
 import { MandalaCrest, ToranDivider } from "./HeritageOrnaments.js";
 
@@ -8,98 +8,125 @@ interface EntryPortalProps {
   onAuthenticated: (session: SessionInfo, state: PublicFamilyState) => void;
 }
 
+type Mode = "login" | "signup" | "create" | "pin";
+
+const TABS = [
+  { mode: "login", label: "Log In", icon: KeyRound },
+  { mode: "signup", label: "Sign Up", icon: UserPlus },
+  { mode: "create", label: "New Family Tree", icon: PlusCircle }
+] as const;
+
+const SUBMIT_LABEL: Record<Exclude<Mode, "create">, string> = {
+  login: "Log In",
+  signup: "Create My Account",
+  pin: "Set Password & Log In"
+};
+
+const DEMO_PASSWORD = "samaj-demo";
+
+const labelClass = "block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-1.5";
+const inputClass =
+  "w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3.5 py-2.5 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]";
+
 export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
-  const [mode, setMode] = useState<"join" | "create">("join");
+  const [mode, setMode] = useState<Mode>("login");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Join form
-  const [joinCode, setJoinCode] = useState("SAMAJ-1947");
+  // Shared by every way of entering a family
+  const [code, setCode] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [requestedRole, setRequestedRole] = useState<Role>("master");
-  const [pin, setPin] = useState("1947");
+  const [masterPin, setMasterPin] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   // Create form
   const [newCode, setNewCode] = useState("");
   const [familyName, setFamilyName] = useState("");
   const [ancestralGam, setAncestralGam] = useState("");
   const [description, setDescription] = useState("");
-  const [masterPin, setMasterPin] = useState("");
-  const [editorPin, setEditorPin] = useState("");
   const [founderName, setFounderName] = useState("");
   const [founderGujaratiName, setFounderGujaratiName] = useState("");
   const [founderBirthDate, setFounderBirthDate] = useState("");
   const [founderBirthPlace, setFounderBirthPlace] = useState("");
 
-  const applySuperGrovePreset = () => {
-    setMode("join");
+  const switchMode = (next: Mode) => {
+    setMode(next);
     setError(null);
-    setJoinCode("SAMAJ-500");
-    setRequestedRole("master");
-    setDisplayName("Harishbhai Patel");
-    setPin("1947");
+    setPassword("");
   };
 
-  const applyDemoPreset = (role: Role) => {
-    setMode("join");
-    setError(null);
-    setJoinCode("SAMAJ-1947");
-    setRequestedRole(role);
-    if (role === "master") {
-      setDisplayName("Harishbhai Patel");
-      setPin("1947");
-    } else if (role === "editor") {
-      setDisplayName("Priya Patel");
-      setPin("2026");
-    } else {
-      setDisplayName("Aarav Patel");
-      setPin("");
-    }
+  const fillDemo = (familyCode: string, name: string) => {
+    switchMode("login");
+    setCode(familyCode);
+    setDisplayName(name);
+    setPassword(DEMO_PASSWORD);
   };
 
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const enter = async (send: () => ReturnType<typeof api.logIn>) => {
     setError(null);
     setLoading(true);
     try {
-      const res = await api.joinFamily({
-        code: joinCode,
-        displayName: displayName || "Family Guest",
-        requestedRole,
-        pin: requestedRole === "member" ? undefined : pin
-      });
+      const res = await send();
       onAuthenticated(res.session, res.state);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not join family tree.");
-    } finally {
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
       setLoading(false);
     }
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleAccount = (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await api.createFamily({
+    void enter(() => {
+      if (mode === "signup") return api.signUp({ code, displayName, password });
+      if (mode === "pin") return api.setMasterPassword({ code, displayName, masterPin, password });
+      return api.logIn({ code, displayName, password });
+    });
+  };
+
+  const handleCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    void enter(() =>
+      api.createFamily({
         code: newCode,
         name: familyName,
         ancestralGam,
         description,
-        masterPin,
-        editorPin: editorPin || undefined,
+        password,
         founderName,
         founderGujaratiName: founderGujaratiName || undefined,
         founderBirthDate: founderBirthDate || undefined,
         founderBirthPlace: founderBirthPlace || undefined
-      });
-      onAuthenticated(res.session, res.state);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create family tree.");
-    } finally {
-      setLoading(false);
-    }
+      })
+    );
   };
+
+  const choosing = mode !== "login";
+  const passwordField = (
+    <div>
+      <label htmlFor="password" className={labelClass}>
+        {choosing ? `Choose a Password (at least ${MIN_PASSWORD_LENGTH} characters)` : "Password"}
+      </label>
+      <input
+        id="password"
+        type={showPassword ? "text" : "password"}
+        required
+        minLength={choosing ? MIN_PASSWORD_LENGTH : undefined}
+        autoComplete={choosing ? "new-password" : "current-password"}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        className={inputClass}
+      />
+      <label className="mt-2 inline-flex items-center gap-2 text-xs text-[#E6C687]/80 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={showPassword}
+          onChange={(e) => setShowPassword(e.target.checked)}
+        />
+        Show password
+      </label>
+    </div>
+  );
 
   return (
     <div className="min-h-screen haveli-pattern flex flex-col justify-between px-4 py-8 sm:px-6 lg:px-8">
@@ -134,129 +161,93 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
           {/* Left: Auth Card */}
           <div className="lg:col-span-7 rounded-2xl bg-[#1F1426]/92 border border-[#D4942A]/40 shadow-2xl backdrop-blur-md overflow-hidden">
             {/* Mode Switcher */}
-            <div className="grid grid-cols-2 border-b border-[#D4942A]/25 bg-[#160E1C]/80">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("join");
-                  setError(null);
-                }}
-                className={`py-3.5 px-4 text-sm font-medium flex items-center justify-center gap-2 transition ${
-                  mode === "join"
-                    ? "text-[#F0B94B] border-b-2 border-[#D4942A] bg-[#D4942A]/10"
-                    : "text-[#E6C687]/65 hover:text-[#FAF3E6]"
-                }`}
-              >
-                <KeyRound className="w-4 h-4" />
-                Join with Family Code
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("create");
-                  setError(null);
-                }}
-                className={`py-3.5 px-4 text-sm font-medium flex items-center justify-center gap-2 transition ${
-                  mode === "create"
-                    ? "text-[#F0B94B] border-b-2 border-[#D4942A] bg-[#D4942A]/10"
-                    : "text-[#E6C687]/65 hover:text-[#FAF3E6]"
-                }`}
-              >
-                <PlusCircle className="w-4 h-4" />
-                Create New Family Tree
-              </button>
+            <div className="grid grid-cols-3 border-b border-[#D4942A]/25 bg-[#160E1C]/80">
+              {TABS.map(({ mode: tab, label, icon: Icon }) => (
+                <button
+                  key={tab}
+                  type="button"
+                  aria-pressed={mode === tab}
+                  onClick={() => switchMode(tab)}
+                  className={`py-3.5 px-2 text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer ${
+                    mode === tab
+                      ? "text-[#F0B94B] border-b-2 border-[#D4942A] bg-[#D4942A]/10"
+                      : "text-[#E6C687]/65 hover:text-[#FAF3E6]"
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  {label}
+                </button>
+              ))}
             </div>
 
             <div className="p-6">
               {error && (
-                <div className="mb-4 rounded-lg border border-[#C53B3C]/60 bg-[#9E2A2B]/25 px-3.5 py-2.5 text-sm text-[#FFD5D5]">
+                <div role="alert" className="mb-4 rounded-lg border border-[#C53B3C]/60 bg-[#9E2A2B]/25 px-3.5 py-2.5 text-sm text-[#FFD5D5]">
                   {error}
                 </div>
               )}
 
-              {mode === "join" ? (
-                <form onSubmit={handleJoin} className="space-y-4">
+              {mode !== "create" ? (
+                <form onSubmit={handleAccount} className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-1.5">
+                      <label htmlFor="family-code" className={labelClass}>
                         Family Code
                       </label>
                       <input
+                        id="family-code"
                         type="text"
                         required
-                        value={joinCode}
-                        onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                        placeholder="e.g. SAMAJ-1947"
-                        className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3.5 py-2.5 text-sm text-[#FAF3E6] font-mono tracking-wider focus:outline-none focus:border-[#F0B94B]"
+                        value={code}
+                        onChange={(e) => setCode(e.target.value.toUpperCase())}
+                        placeholder="e.g. PATEL-2026"
+                        className={`${inputClass} font-mono tracking-wider`}
                       />
                     </div>
                     <div>
-                      <label className="block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-1.5">
+                      <label htmlFor="full-name" className={labelClass}>
                         Your Full Name
                       </label>
                       <input
+                        id="full-name"
                         type="text"
                         required
+                        autoComplete="username"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="e.g. Kush Patel"
-                        className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3.5 py-2.5 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]"
+                        className={inputClass}
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-2">
-                      Access Role
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      {(["master", "editor", "member"] as Role[]).map((r) => {
-                        const meta = ROLE_META[r];
-                        const active = requestedRole === r;
-                        return (
-                          <button
-                            key={r}
-                            type="button"
-                            onClick={() => {
-                              setRequestedRole(r);
-                              if (r === "member") setPin("");
-                            }}
-                            className={`text-left rounded-xl p-3 border transition ${
-                              active
-                                ? "bg-[#D4942A]/18 border-[#F0B94B] shadow-md"
-                                : "bg-[#140D19]/70 border-[#D4942A]/25 hover:border-[#D4942A]/55"
-                            }`}
-                          >
-                            <div className="font-heritage text-xs font-semibold text-[#F5CE75]">
-                              {meta.gujaratiTitle}
-                            </div>
-                            <div className="text-[11px] text-[#FAF3E6]/85 mt-0.5">
-                              {meta.englishSubtitle}
-                            </div>
-                            <div className="font-gujarati text-[10px] text-[#E6C687]/65 mt-1">
-                              {meta.gujaratiScript}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {requestedRole !== "member" && (
+                  {mode === "pin" && (
                     <div>
-                      <label className="block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-1.5">
-                        {requestedRole === "master"
-                          ? "Kula Pramukh (Family Master) PIN"
-                          : "Vansha Lekhak (Editor) PIN"}
+                      <label htmlFor="master-pin" className={labelClass}>
+                        Master PIN
                       </label>
                       <input
+                        id="master-pin"
                         type="password"
-                        value={pin}
-                        onChange={(e) => setPin(e.target.value)}
-                        placeholder={requestedRole === "master" ? "Enter Master PIN" : "Enter Editor PIN"}
-                        className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3.5 py-2.5 text-sm text-[#FAF3E6] tracking-widest focus:outline-none focus:border-[#F0B94B]"
+                        required
+                        autoComplete="off"
+                        value={masterPin}
+                        onChange={(e) => setMasterPin(e.target.value)}
+                        className={inputClass}
                       />
+                      <p className="mt-1.5 text-xs text-[#E6C687]/75">
+                        For Family Masters from before accounts had passwords. You only do this once.
+                      </p>
                     </div>
+                  )}
+
+                  {passwordField}
+
+                  {mode === "signup" && (
+                    <p className="text-xs text-[#E6C687]/75 leading-relaxed">
+                      Ask a relative for your Family Code. New accounts are normal members, and a Kula
+                      Pramukh (Family Master) can give you more access later.
+                    </p>
                   )}
 
                   <button
@@ -264,9 +255,21 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
                     disabled={loading}
                     className="w-full mt-2 rounded-xl bg-gradient-to-r from-[#C4811E] via-[#D4942A] to-[#B8731A] hover:from-[#D4942A] hover:to-[#E2A53B] text-[#1A1020] font-semibold py-3 px-5 flex items-center justify-center gap-2 shadow-lg transition disabled:opacity-50 cursor-pointer"
                   >
-                    {loading ? "Entering Haveli..." : "Enter Family Tree"}
+                    {loading ? "Entering Haveli..." : SUBMIT_LABEL[mode]}
                     <ArrowRight className="w-4 h-4" />
                   </button>
+
+                  {mode === "login" && (
+                    <div className="text-xs text-[#E6C687]/75 space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => switchMode("pin")}
+                        className="underline hover:text-[#FAF3E6] cursor-pointer"
+                      >
+                        Set a password with your Master PIN
+                      </button>
+                    </div>
+                  )}
                 </form>
               ) : (
                 <form onSubmit={handleCreate} className="space-y-3.5">
@@ -365,34 +368,7 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-1">
-                        Master PIN (min 4 chars) *
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        minLength={4}
-                        value={masterPin}
-                        onChange={(e) => setMasterPin(e.target.value)}
-                        placeholder="For Kula Pramukh"
-                        className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3 py-2 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-1">
-                        Editor PIN (optional)
-                      </label>
-                      <input
-                        type="password"
-                        value={editorPin}
-                        onChange={(e) => setEditorPin(e.target.value)}
-                        placeholder="For Vansha Lekhak"
-                        className="w-full rounded-lg bg-[#140D19] border border-[#D4942A]/40 px-3 py-2 text-sm text-[#FAF3E6] focus:outline-none focus:border-[#F0B94B]"
-                      />
-                    </div>
-                  </div>
+                  {passwordField}
 
                   <div>
                     <label className="block text-xs uppercase tracking-wider text-[#E6C687]/80 mb-1">
@@ -437,13 +413,13 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
               </h2>
               <p className="text-xs text-[#5B3B24] mt-1 leading-relaxed">
                 Pre-loaded 4-generation Charotar Gujarati lineage (Anand, Ahmedabad, Surat, Vadodara,
-                Mumbai, London &amp; Edison) with version history and a pending approval item. Click a role to fill credentials:
+                Mumbai, London &amp; Edison) with version history and a pending approval item. Click a role to fill in its login:
               </p>
 
               <div className="mt-3.5 space-y-2">
                 <button
                   type="button"
-                  onClick={applySuperGrovePreset}
+                  onClick={() => fillDemo("SAMAJ-500", "Harishbhai Patel")}
                   className="w-full text-left rounded-xl px-3.5 py-2.5 bg-gradient-to-r from-[#8B2C5D] via-[#B84A27] to-[#C97E1F] hover:brightness-110 text-[#FAF3E6] transition flex items-center justify-between shadow-md cursor-pointer"
                 >
                   <div>
@@ -459,7 +435,7 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
 
                 <button
                   type="button"
-                  onClick={() => applyDemoPreset("master")}
+                  onClick={() => fillDemo("SAMAJ-1947", "Harishbhai Patel")}
                   className="w-full text-left rounded-xl px-3.5 py-2.5 bg-[#3B2314] hover:bg-[#4F301C] text-[#FAF3E6] transition flex items-center justify-between cursor-pointer"
                 >
                   <div>
@@ -467,7 +443,7 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
                       Kula Pramukh · Family Master
                     </div>
                     <div className="text-[11px] text-[#E6C687]/80">
-                      Harishbhai Patel · PIN: <span className="font-mono">1947</span>
+                      Harishbhai Patel
                     </div>
                   </div>
                   <ShieldCheck className="w-4 h-4 text-[#F0B94B]" />
@@ -475,7 +451,7 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
 
                 <button
                   type="button"
-                  onClick={() => applyDemoPreset("editor")}
+                  onClick={() => fillDemo("SAMAJ-1947", "Priya Patel")}
                   className="w-full text-left rounded-xl px-3.5 py-2.5 bg-[#1F6E6C]/15 hover:bg-[#1F6E6C]/25 border border-[#1F6E6C]/40 text-[#3B2314] transition flex items-center justify-between cursor-pointer"
                 >
                   <div>
@@ -483,7 +459,7 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
                       Vansha Lekhak · Editor
                     </div>
                     <div className="text-[11px] text-[#5B3B24]">
-                      Priya Patel · PIN: <span className="font-mono">2026</span>
+                      Priya Patel
                     </div>
                   </div>
                   <Users className="w-4 h-4 text-[#165250]" />
@@ -491,7 +467,7 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
 
                 <button
                   type="button"
-                  onClick={() => applyDemoPreset("member")}
+                  onClick={() => fillDemo("SAMAJ-1947", "Aarav Patel")}
                   className="w-full text-left rounded-xl px-3.5 py-2.5 bg-[#9E2A2B]/10 hover:bg-[#9E2A2B]/20 border border-[#9E2A2B]/35 text-[#3B2314] transition flex items-center justify-between cursor-pointer"
                 >
                   <div>
@@ -499,7 +475,7 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
                       Sadasya · Member (Read-Only + Suggestions)
                     </div>
                     <div className="text-[11px] text-[#5B3B24]">
-                      Aarav Patel · No PIN required
+                      Aarav Patel
                     </div>
                   </div>
                   <Users className="w-4 h-4 text-[#8C1F20]" />
@@ -512,8 +488,8 @@ export function EntryPortal({ onAuthenticated }: EntryPortalProps) {
                 Multiplayer Tip
               </div>
               <p className="leading-relaxed">
-                Open a second browser tab and join <span className="font-mono text-[#FAF3E6]">SAMAJ-1947</span>{" "}
-                as <strong>Sadasya</strong> while staying signed in here as <strong>Kula Pramukh</strong> to
+                Open a private window and log in to <span className="font-mono text-[#FAF3E6]">SAMAJ-1947</span>{" "}
+                as <strong>Sadasya</strong> while staying logged in here as <strong>Kula Pramukh</strong> to
                 watch live presence, real-time approval proposals, and version snapshots sync instantaneously.
               </p>
             </div>

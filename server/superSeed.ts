@@ -9,8 +9,6 @@ import {
 } from "../shared/types.js";
 
 export const SUPER_FAMILY_CODE = "SAMAJ-500";
-export const SUPER_MASTER_PIN = "1947";
-export const SUPER_EDITOR_PIN = "2026";
 
 const SUBTREE_TEMPLATES = [
   { id: "main", name: "Patel Grand Parivar", guj: "પટેલ મહા પરિવાર", gam: "Anand, Gujarat", accent: "#D4942A", surname: "Patel" },
@@ -261,8 +259,6 @@ export function createSuperFamilySeed(): FamilyTreeRecord {
       "500-member, 6-generation Super-Family Grove spanning 10 interconnected Banyan trees across Gujarat and the global diaspora. Try the Top-Down Map shot and Day/Night Cycle!",
     isSample: true,
     requireApprovalForEditors: false,
-    masterPin: SUPER_MASTER_PIN,
-    editorPin: SUPER_EDITOR_PIN,
     createdAt,
     subTrees,
     members,
@@ -276,6 +272,7 @@ export function createSuperFamilySeed(): FamilyTreeRecord {
         lastSeenAt: createdAt
       }
     ],
+    credentials: {},
     proposals: [],
     versions: [
       {

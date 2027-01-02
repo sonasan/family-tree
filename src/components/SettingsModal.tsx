@@ -113,44 +113,58 @@ export function SettingsModal({
             <div className="text-xs uppercase tracking-wider text-[#E6C687]/75 mb-2.5">
               Registered Family Accounts ({state.users.length})
             </div>
+            {isMaster && (
+              <p className="text-xs text-[#E6C687]/75 mb-2.5 leading-relaxed">
+                Everyone who signs up starts as a Sadasya (Member). You can give them more access here,
+                including making them another Kula Pramukh.
+              </p>
+            )}
             <div className="space-y-2">
               {state.users.map((u) => (
                 <div
                   key={u.id}
-                  className="rounded-xl bg-[#160E1C] border border-[#D4942A]/20 px-3.5 py-2.5 flex items-center justify-between gap-3"
+                  className="rounded-xl bg-[#160E1C] border border-[#D4942A]/20 px-3.5 py-2.5"
                 >
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-[#FAF3E6] truncate">
-                      {u.displayName}
-                      {u.id === currentUser.id && (
-                        <span className="ml-2 text-[10px] text-[#7DE2DE]">(You)</span>
-                      )}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-[#FAF3E6] truncate">
+                        {u.displayName}
+                        {u.id === currentUser.id && (
+                          <span className="ml-2 text-[10px] text-[#7DE2DE]">(You)</span>
+                        )}
+                      </div>
+                      <div className="mt-1">
+                        <RoleBadge role={u.role} />
+                        {!u.hasPassword && (
+                          <span className="ml-2 text-[11px] text-[#F5CE75]">No password yet</span>
+                        )}
+                      </div>
                     </div>
-                    <div className="mt-1">
-                      <RoleBadge role={u.role} />
-                    </div>
+                    {isMaster && (
+                      <div className="shrink-0">
+                        <select
+                          aria-label={`Role for ${u.displayName}`}
+                          value={u.role}
+                          disabled={busy}
+                          onChange={async (e) => {
+                            setBusy(true);
+                            try {
+                              await onChangeUserRole(u.id, e.target.value as Role);
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="rounded-lg bg-[#24172D] border border-[#D4942A]/35 px-2.5 py-1.5 text-xs text-[#FAF3E6]"
+                        >
+                          {(["master", "editor", "member"] as Role[]).map((r) => (
+                            <option key={r} value={r}>
+                              {ROLE_META[r].gujaratiTitle} ({ROLE_META[r].englishSubtitle})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
-                  {isMaster && (
-                    <select
-                      value={u.role}
-                      disabled={busy}
-                      onChange={async (e) => {
-                        setBusy(true);
-                        try {
-                          await onChangeUserRole(u.id, e.target.value as Role);
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className="rounded-lg bg-[#24172D] border border-[#D4942A]/35 px-2.5 py-1.5 text-xs text-[#FAF3E6]"
-                    >
-                      {(["master", "editor", "member"] as Role[]).map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_META[r].gujaratiTitle} ({ROLE_META[r].englishSubtitle})
-                        </option>
-                      ))}
-                    </select>
-                  )}
                 </div>
               ))}
             </div>

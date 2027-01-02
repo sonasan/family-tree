@@ -10,26 +10,39 @@ import type {
   TreeVersion
 } from "../shared/types.js";
 
-async function request<T>(
-  path: string,
-  options: { method?: string; token?: string; body?: unknown } = {}
-): Promise<T> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json"
-  };
-  if (options.token) {
-    headers.Authorization = `Bearer ${options.token}`;
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
   }
-  const res = await fetch(path, {
-    method: options.method ?? "GET",
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined
-  });
+}
+
+async function readResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    throw new ApiError(data.error || `Request failed (${res.status})`, res.status);
   }
   return data as T;
+}
+
+// The browser sends the login cookie with every request by itself.
+async function request<T>(
+  path: string,
+  options: { method?: string; body?: unknown } = {}
+): Promise<T> {
+  const res = await fetch(path, {
+    method: options.method ?? "GET",
+    headers: { "Content-Type": "application/json" },
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined
+  });
+  return readResponse<T>(res);
+}
+
+interface LoggedIn {
+  session: SessionInfo;
+  state: PublicFamilyState;
 }
 
 export const api = {
@@ -38,42 +51,46 @@ export const api = {
     name: string;
     ancestralGam?: string;
     description?: string;
-    masterPin: string;
-    editorPin?: string;
+    password: string;
     founderName: string;
     founderGujaratiName?: string;
     founderBirthDate?: string;
     founderBirthPlace?: string;
     founderCurrentCity?: string;
   }) {
-    return request<{ session: SessionInfo; state: PublicFamilyState }>("/api/families", {
+    return request<LoggedIn>("/api/families", {
       method: "POST",
       body: payload
     });
   },
 
-  joinFamily(payload: {
+  signUp(payload: { code: string; displayName: string; password: string }) {
+    return request<LoggedIn>("/api/families/signup", { method: "POST", body: payload });
+  },
+
+  logIn(payload: { code: string; displayName: string; password: string }) {
+    return request<LoggedIn>("/api/families/login", { method: "POST", body: payload });
+  },
+
+  setMasterPassword(payload: {
     code: string;
     displayName: string;
-    requestedRole: Role;
-    pin?: string;
+    masterPin: string;
+    password: string;
   }) {
-    return request<{ session: SessionInfo; state: PublicFamilyState }>("/api/families/join", {
-      method: "POST",
-      body: payload
-    });
+    return request<LoggedIn>("/api/families/master-password", { method: "POST", body: payload });
   },
 
-  getFamily(code: string, token: string) {
-    return request<{ user: FamilyUser; state: PublicFamilyState }>(
-      `/api/families/${encodeURIComponent(code)}`,
-      { token }
-    );
+  getSession() {
+    return request<LoggedIn | { session: null }>("/api/session");
+  },
+
+  logOut() {
+    return request<{ ok: true }>("/api/session", { method: "DELETE" });
   },
 
   updateSettings(
     code: string,
-    token: string,
     patch: {
       name?: string;
       ancestralGam?: string;
@@ -83,13 +100,12 @@ export const api = {
   ) {
     return request<{ state: PublicFamilyState }>(
       `/api/families/${encodeURIComponent(code)}/settings`,
-      { method: "PATCH", token, body: patch }
+      { method: "PATCH", body: patch }
     );
   },
 
   createSubTree(
     code: string,
-    token: string,
     payload: {
       subTree: {
         name: string;
@@ -112,14 +128,12 @@ export const api = {
       state: PublicFamilyState;
     }>(`/api/families/${encodeURIComponent(code)}/subtrees`, {
       method: "POST",
-      token,
       body: payload
     });
   },
 
   addMember(
     code: string,
-    token: string,
     payload: {
       member: Omit<MemberNode, "id" | "updatedAt" | "updatedBy">;
       linkToMemberId?: string;
@@ -135,14 +149,12 @@ export const api = {
       state: PublicFamilyState;
     }>(`/api/families/${encodeURIComponent(code)}/members`, {
       method: "POST",
-      token,
       body: payload
     });
   },
 
   updateMember(
     code: string,
-    token: string,
     memberId: string,
     patch: Partial<MemberNode>,
     forceProposal = false
@@ -154,50 +166,40 @@ export const api = {
       state: PublicFamilyState;
     }>(`/api/families/${encodeURIComponent(code)}/members/${encodeURIComponent(memberId)}`, {
       method: "PATCH",
-      token,
       body: { patch, forceProposal }
     });
   },
 
   /** Sets someone's profile photo, or removes it when there is no picture. */
-  async setPhoto(code: string, token: string, memberId: string, picture: Blob | null) {
+  async setPhoto(code: string, memberId: string, picture: Blob | null) {
     const res = await fetch(
       `/api/families/${encodeURIComponent(code)}/members/${encodeURIComponent(memberId)}/photo`,
       {
         method: picture ? "PUT" : "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          ...(picture ? { "Content-Type": "image/jpeg" } : {})
-        },
+        headers: picture ? { "Content-Type": "image/jpeg" } : undefined,
         body: picture ?? undefined
       }
     );
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-    return data as { applied: boolean; version?: TreeVersion; state: PublicFamilyState };
+    return readResponse<{ applied: boolean; version?: TreeVersion; state: PublicFamilyState }>(res);
   },
 
-  photoUrl(code: string, token: string, photoId: string) {
-    return `/api/families/${encodeURIComponent(code)}/photos/${encodeURIComponent(
-      photoId
-    )}?token=${encodeURIComponent(token)}`;
+  photoUrl(code: string, photoId: string) {
+    return `/api/families/${encodeURIComponent(code)}/photos/${encodeURIComponent(photoId)}`;
   },
 
-  deleteMember(code: string, token: string, memberId: string) {
+  deleteMember(code: string, memberId: string) {
     return request<{
       applied: boolean;
       proposal?: ApprovalProposal;
       version?: TreeVersion;
       state: PublicFamilyState;
     }>(`/api/families/${encodeURIComponent(code)}/members/${encodeURIComponent(memberId)}`, {
-      method: "DELETE",
-      token
+      method: "DELETE"
     });
   },
 
   linkRelation(
     code: string,
-    token: string,
     payload: {
       sourceMemberId: string;
       targetMemberId: string;
@@ -212,14 +214,12 @@ export const api = {
       state: PublicFamilyState;
     }>(`/api/families/${encodeURIComponent(code)}/relations`, {
       method: "POST",
-      token,
       body: payload
     });
   },
 
   unlinkRelation(
     code: string,
-    token: string,
     payload: {
       sourceMemberId: string;
       targetMemberId: string;
@@ -233,73 +233,70 @@ export const api = {
       state: PublicFamilyState;
     }>(`/api/families/${encodeURIComponent(code)}/relations`, {
       method: "DELETE",
-      token,
       body: payload
     });
   },
 
-  claimProfile(code: string, token: string, memberId: string) {
+  claimProfile(code: string, memberId: string) {
     return request<{ user: FamilyUser; state: PublicFamilyState }>(
       `/api/families/${encodeURIComponent(code)}/members/${encodeURIComponent(memberId)}/claim`,
-      { method: "POST", token }
+      { method: "POST" }
     );
   },
 
-  updateUserRole(code: string, token: string, userId: string, role: Role) {
+  updateUserRole(code: string, userId: string, role: Role) {
     return request<{ updatedUser: FamilyUser; state: PublicFamilyState }>(
       `/api/families/${encodeURIComponent(code)}/users/${encodeURIComponent(userId)}/role`,
-      { method: "PATCH", token, body: { role } }
+      { method: "PATCH", body: { role } }
     );
   },
 
-  approveProposal(code: string, token: string, proposalId: string, reviewNote?: string) {
+  approveProposal(code: string, proposalId: string, reviewNote?: string) {
     return request<{
       proposal: ApprovalProposal;
       version: TreeVersion;
       state: PublicFamilyState;
     }>(
       `/api/families/${encodeURIComponent(code)}/proposals/${encodeURIComponent(proposalId)}/approve`,
-      { method: "POST", token, body: { reviewNote } }
+      { method: "POST", body: { reviewNote } }
     );
   },
 
-  rejectProposal(code: string, token: string, proposalId: string, reviewNote?: string) {
+  rejectProposal(code: string, proposalId: string, reviewNote?: string) {
     return request<{ proposal: ApprovalProposal; state: PublicFamilyState }>(
       `/api/families/${encodeURIComponent(code)}/proposals/${encodeURIComponent(proposalId)}/reject`,
-      { method: "POST", token, body: { reviewNote } }
+      { method: "POST", body: { reviewNote } }
     );
   },
 
-  restoreVersion(code: string, token: string, versionId: string) {
+  restoreVersion(code: string, versionId: string) {
     return request<{ version: TreeVersion; state: PublicFamilyState }>(
       `/api/families/${encodeURIComponent(code)}/versions/${encodeURIComponent(versionId)}/restore`,
-      { method: "POST", token }
+      { method: "POST" }
     );
   },
 
   updatePresence(
     code: string,
-    token: string,
     payload: { activeView?: "2d" | "3d"; selectedMemberId?: string }
   ) {
     return request<{ presence: PresenceUser[] }>(
       `/api/families/${encodeURIComponent(code)}/presence`,
-      { method: "POST", token, body: payload }
+      { method: "POST", body: payload }
     );
   },
 
   subscribeEvents(
     code: string,
-    token: string,
     initialView: "2d" | "3d",
     handlers: {
       onState: (state: PublicFamilyState) => void;
       onPresence: (presence: PresenceUser[]) => void;
+      /** The server refused the connection, usually because the login ended. */
+      onRefused: () => void;
     }
   ): () => void {
-    const url = `/api/families/${encodeURIComponent(code)}/events?token=${encodeURIComponent(
-      token
-    )}&view=${initialView}`;
+    const url = `/api/families/${encodeURIComponent(code)}/events?view=${initialView}`;
     const es = new EventSource(url);
 
     const handleState = (e: MessageEvent) => {
@@ -326,6 +323,9 @@ export const api = {
     es.addEventListener("version_updated", handleState);
     es.addEventListener("presence", handlePresence);
     es.addEventListener("connected", handlePresence);
+    es.onerror = () => {
+      if (es.readyState === EventSource.CLOSED) handlers.onRefused();
+    };
 
     return () => {
       es.close();

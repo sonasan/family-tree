@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { hasAncestryCycle, withDerivedGenerations } from "../shared/familyChart.js";
 import { applyProposalAction, computeMemberDiff } from "../shared/genealogy.js";
-import { randomMedallionColor } from "../shared/types.js";
+import { MIN_PASSWORD_LENGTH, randomMedallionColor } from "../shared/types.js";
 import type {
   ApprovalProposal,
   FamilyTreeRecord,
@@ -12,17 +12,30 @@ import type {
   ProposalAction,
   PublicFamilyState,
   Role,
-  SessionInfo,
   SubTree,
   TreeVersion
 } from "../shared/types.js";
-import { createSeedFamily } from "./seed.js";
+import { AttemptLimiter } from "./attemptLimiter.js";
+import { hashPassword, hashToken, verifyPassword } from "./passwords.js";
+import { createSeedFamily, DEMO_ACCOUNT_IDS, DEMO_FAMILY_CODE, DEMO_MEMBER, DEMO_PASSWORD } from "./seed.js";
 import { createSuperFamilySeed, SUPER_FAMILY_CODE } from "./superSeed.js";
 
 interface PersistedData {
   families: Record<string, FamilyTreeRecord>;
-  sessions: Record<string, { familyCode: string; userId: string; createdAt: string }>;
+  /** Keyed by the hash of the token, so a copy of this file cannot be used to log in. */
+  sessions: Record<string, { familyCode: string; userId: string; createdAt: string; expiresAt: string }>;
 }
+
+export interface NewSession {
+  token: string;
+  family: FamilyTreeRecord;
+  user: FamilyUser;
+}
+
+export const SESSION_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_NAME_LENGTH = 80;
+const MAX_PASSWORD_LENGTH = 200;
 
 export class StoreError extends Error {
   status: number;
@@ -37,6 +50,30 @@ export function normalizeFamilyCode(raw: string): string {
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9-]/g, "");
+}
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function tidyName(value: unknown): string {
+  return asText(value).normalize("NFKC").trim().replace(/\s+/g, " ");
+}
+
+function findUserByName(family: FamilyTreeRecord, rawName: unknown): FamilyUser | undefined {
+  const wanted = tidyName(rawName).toLowerCase();
+  return family.users.find((u) => tidyName(u.displayName).toLowerCase() === wanted);
+}
+
+function checkNewPassword(value: unknown): string {
+  const password = asText(value);
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new StoreError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, 400);
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    throw new StoreError(`Password must be at most ${MAX_PASSWORD_LENGTH} characters.`, 400);
+  }
+  return password;
 }
 
 function ensureSubTreesMigrated(fam: FamilyTreeRecord): FamilyTreeRecord {
@@ -61,6 +98,7 @@ function ensureSubTreesMigrated(fam: FamilyTreeRecord): FamilyTreeRecord {
 export class FamilyStore {
   private filePath: string;
   private data: PersistedData;
+  private attempts = new AttemptLimiter();
 
   constructor(filePath?: string) {
     this.filePath =
@@ -70,6 +108,37 @@ export class FamilyStore {
     for (const fam of Object.values(this.data.families)) {
       fam.members = withDerivedGenerations(fam.members);
     }
+    this.prepareAccounts();
+  }
+
+  /** Brings families saved before accounts had passwords up to date, and sets up the demo logins. */
+  private prepareAccounts(): void {
+    let changed = false;
+    for (const fam of Object.values(this.data.families)) {
+      if (!fam.credentials) {
+        fam.credentials = {};
+        delete (fam as { editorPin?: string }).editorPin;
+        if (fam.code === DEMO_FAMILY_CODE && !findUserByName(fam, DEMO_MEMBER.displayName)) {
+          fam.users.push({ ...DEMO_MEMBER });
+        }
+        changed = true;
+      }
+      if (!fam.isSample) continue;
+      for (const user of fam.users) {
+        if (DEMO_ACCOUNT_IDS.includes(user.id) && !fam.credentials[user.id]) {
+          fam.credentials[user.id] = { passwordHash: hashPassword(DEMO_PASSWORD) };
+          changed = true;
+        }
+      }
+    }
+    // Old sessions never expired and could be opened with just a name, so everyone logs in again.
+    for (const [key, session] of Object.entries(this.data.sessions)) {
+      if (!session.expiresAt) {
+        delete this.data.sessions[key];
+        changed = true;
+      }
+    }
+    if (changed) this.persist();
   }
 
   private assertNoCycle(prev: FamilyTreeRecord["members"], next: FamilyTreeRecord["members"]): void {
@@ -171,11 +240,10 @@ export class FamilyStore {
       description: fam.description,
       isSample: fam.isSample,
       requireApprovalForEditors: fam.requireApprovalForEditors,
-      hasEditorPin: Boolean(fam.editorPin),
       createdAt: fam.createdAt,
       subTrees: fam.subTrees,
       members: fam.members,
-      users: fam.users,
+      users: fam.users.map((u) => ({ ...u, hasPassword: this.hasPassword(fam, u.id) })),
       proposals: fam.proposals,
       versions: fam.versions,
       presence
@@ -184,11 +252,11 @@ export class FamilyStore {
 
   authenticate(token: string | undefined, rawCode?: string): { family: FamilyTreeRecord; user: FamilyUser } {
     if (!token) {
-      throw new StoreError("Authentication required. Please sign in with a Family Code.", 401);
+      throw new StoreError("Please log in first.", 401);
     }
-    const sess = this.data.sessions[token];
-    if (!sess) {
-      throw new StoreError("Session expired or invalid. Please sign in again.", 401);
+    const sess = this.data.sessions[hashToken(token)];
+    if (!sess || Date.parse(sess.expiresAt) <= Date.now()) {
+      throw new StoreError("Your login has expired. Please log in again.", 401);
     }
     if (rawCode && normalizeFamilyCode(rawCode) !== sess.familyCode) {
       throw new StoreError("This session belongs to a different Family Code.", 403);
@@ -207,30 +275,25 @@ export class FamilyStore {
     name: string;
     ancestralGam?: string;
     description?: string;
-    masterPin: string;
-    editorPin?: string;
+    password: string;
     founderName: string;
     founderGujaratiName?: string;
     founderBirthDate?: string;
     founderBirthPlace?: string;
     founderCurrentCity?: string;
-  }): { session: SessionInfo; family: FamilyTreeRecord } {
-    const code = normalizeFamilyCode(input.code);
+  }): NewSession {
+    const code = normalizeFamilyCode(asText(input.code));
     if (code.length < 4) {
       throw new StoreError("Family Code must be at least 4 letters or numbers (e.g. PATEL-2026).", 400);
     }
     if (this.data.families[code]) {
       throw new StoreError(`Family Code "${code}" is already taken. Choose a different code.`, 409);
     }
-    if (!input.name.trim()) {
+    if (!asText(input.name).trim()) {
       throw new StoreError("Family name is required.", 400);
     }
-    if (!input.masterPin || input.masterPin.trim().length < 4) {
-      throw new StoreError("Kula Pramukh (Master) PIN must be at least 4 characters.", 400);
-    }
-    if (!input.founderName.trim()) {
-      throw new StoreError("Your name is required.", 400);
-    }
+    const founderName = this.checkNewName(input.founderName);
+    const passwordHash = hashPassword(checkNewPassword(input.password));
 
     const now = new Date().toISOString();
     const userId = this.makeId("usr");
@@ -247,7 +310,7 @@ export class FamilyStore {
     const founderMember = {
       id: founderMemberId,
       subTreeId: "main",
-      fullName: input.founderName.trim(),
+      fullName: founderName,
       gujaratiName: input.founderGujaratiName?.trim() || undefined,
       birthDate: input.founderBirthDate?.trim() || undefined,
       birthPlace: input.founderBirthPlace?.trim() || input.ancestralGam?.trim() || undefined,
@@ -259,12 +322,12 @@ export class FamilyStore {
       spouseIds: [],
       claimedByUserId: userId,
       updatedAt: now,
-      updatedBy: input.founderName.trim()
+      updatedBy: founderName
     };
 
     const founderUser: FamilyUser = {
       id: userId,
-      displayName: input.founderName.trim(),
+      displayName: founderName,
       role: "master",
       claimedMemberId: founderMemberId,
       joinedAt: now,
@@ -293,79 +356,158 @@ export class FamilyStore {
         "Living Gujarati heritage family grove with collaborative approvals and version history.",
       isSample: false,
       requireApprovalForEditors: false,
-      masterPin: input.masterPin.trim(),
-      editorPin: input.editorPin?.trim() || undefined,
       createdAt: now,
       subTrees: [mainSubTree],
       members: [founderMember],
       users: [founderUser],
+      credentials: { [userId]: { passwordHash } },
       proposals: [],
       versions: [initialVersion]
     };
 
     this.data.families[code] = record;
-    const token = this.createToken();
-    this.data.sessions[token] = { familyCode: code, userId, createdAt: now };
-    this.persist();
-
-    return {
-      session: { token, familyCode: code, user: founderUser },
-      family: record
-    };
+    return this.startSession(record, founderUser);
   }
 
-  joinFamily(input: {
+  private hasPassword(family: FamilyTreeRecord, userId: string): boolean {
+    return Boolean(family.credentials[userId]?.passwordHash);
+  }
+
+  private checkNewName(value: unknown): string {
+    const name = tidyName(value);
+    if (!name) throw new StoreError("Your name is required.", 400);
+    if (name.length > MAX_NAME_LENGTH) {
+      throw new StoreError(`Your name must be at most ${MAX_NAME_LENGTH} characters.`, 400);
+    }
+    return name;
+  }
+
+  private startSession(family: FamilyTreeRecord, user: FamilyUser): NewSession {
+    const now = Date.now();
+    for (const [key, session] of Object.entries(this.data.sessions)) {
+      if (Date.parse(session.expiresAt) <= now) delete this.data.sessions[key];
+    }
+    user.lastSeenAt = new Date(now).toISOString();
+    const token = this.createToken();
+    this.data.sessions[hashToken(token)] = {
+      familyCode: family.code,
+      userId: user.id,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + SESSION_DAYS * DAY_MS).toISOString()
+    };
+    this.persist();
+    return { token, family, user };
+  }
+
+  private endSessions(family: FamilyTreeRecord, userId: string): void {
+    for (const [key, session] of Object.entries(this.data.sessions)) {
+      if (session.familyCode === family.code && session.userId === userId) {
+        delete this.data.sessions[key];
+      }
+    }
+  }
+
+  /** Sets a password, which also logs the account out everywhere. */
+  private setPassword(family: FamilyTreeRecord, user: FamilyUser, newPassword: unknown): NewSession {
+    family.credentials[user.id] = {
+      ...family.credentials[user.id],
+      passwordHash: hashPassword(checkNewPassword(newPassword))
+    };
+    this.endSessions(family, user.id);
+    this.dropUnusedMasterPin(family);
+    return this.startSession(family, user);
+  }
+
+  private dropUnusedMasterPin(family: FamilyTreeRecord): void {
+    const stillNeeded = family.users.some(
+      (u) => u.role === "master" && !this.hasPassword(family, u.id)
+    );
+    if (!stillNeeded) delete family.masterPin;
+  }
+
+  /** Runs a password or PIN check, and stops after too many wrong guesses. */
+  private checkSecret(key: string, isCorrect: () => boolean, wrongMessage: string): void {
+    if (this.attempts.isBlocked(key)) {
+      throw new StoreError("Too many wrong tries. Please wait 15 minutes and try again.", 429);
+    }
+    if (!isCorrect()) {
+      this.attempts.recordFailure(key);
+      throw new StoreError(wrongMessage, 403);
+    }
+    this.attempts.clear(key);
+  }
+
+  /** New accounts are always normal members. Only a master can change that, in Settings. */
+  signUp(input: { code: string; displayName: string; password: string }): NewSession {
+    const family = this.getFamilyRecord(asText(input.code));
+    const displayName = this.checkNewName(input.displayName);
+    if (findUserByName(family, displayName)) {
+      throw new StoreError(
+        `There is already an account for "${displayName}". Log in instead, or add a middle name or city if you are someone else.`,
+        409
+      );
+    }
+    const passwordHash = hashPassword(checkNewPassword(input.password));
+    const now = new Date().toISOString();
+    const user: FamilyUser = {
+      id: this.makeId("usr"),
+      displayName,
+      role: "member",
+      joinedAt: now,
+      lastSeenAt: now
+    };
+    family.users.push(user);
+    family.credentials[user.id] = { passwordHash };
+    return this.startSession(family, user);
+  }
+
+  logIn(input: { code: string; displayName: string; password: string }): NewSession {
+    const family = this.getFamilyRecord(asText(input.code));
+    const user = findUserByName(family, input.displayName);
+    const wrong = "That name and password do not match.";
+    if (!user) throw new StoreError(wrong, 403);
+
+    const stored = family.credentials[user.id]?.passwordHash;
+    if (!stored) {
+      throw new StoreError(
+        user.role === "master" && family.masterPin
+          ? 'This account has no password yet. Choose "Set a password with your Master PIN" below.'
+          : "This account has no password yet. Ask your Kula Pramukh (Family Master) for a password link.",
+        403
+      );
+    }
+    this.checkSecret(
+      `password:${family.code}:${user.id}`,
+      () => verifyPassword(asText(input.password), stored),
+      wrong
+    );
+    return this.startSession(family, user);
+  }
+
+  logOut(token: string | undefined): void {
+    if (token && this.data.sessions[hashToken(token)]) {
+      delete this.data.sessions[hashToken(token)];
+      this.persist();
+    }
+  }
+
+  /** For masters from before passwords. The PIN stops working once they have all set one. */
+  setMasterPassword(input: {
     code: string;
     displayName: string;
-    requestedRole?: Role;
-    pin?: string;
-  }): { session: SessionInfo; family: FamilyTreeRecord } {
-    const family = this.getFamilyRecord(input.code);
-    const displayName = input.displayName.trim();
-    if (!displayName) {
-      throw new StoreError("Please enter your name to join the family tree.", 400);
-    }
-
-    const requestedRole: Role = input.requestedRole ?? "member";
-    const providedPin = input.pin?.trim() ?? "";
-
-    if (requestedRole === "master") {
-      if (providedPin !== family.masterPin) {
-        throw new StoreError("Invalid Kula Pramukh (Family Master) PIN.", 403);
-      }
-    } else if (requestedRole === "editor") {
-      if (family.editorPin && providedPin !== family.editorPin && providedPin !== family.masterPin) {
-        throw new StoreError("Invalid Vansha Lekhak (Editor) PIN.", 403);
-      }
-    }
-
-    const now = new Date().toISOString();
-    let user = family.users.find(
-      (u) => u.displayName.toLowerCase() === displayName.toLowerCase()
+    masterPin: string;
+    password: string;
+  }): NewSession {
+    const family = this.getFamilyRecord(asText(input.code));
+    const user = findUserByName(family, input.displayName);
+    const eligible = user?.role === "master" && !this.hasPassword(family, user.id);
+    this.checkSecret(
+      `pin:${family.code}`,
+      () =>
+        Boolean(eligible && family.masterPin) && asText(input.masterPin).trim() === family.masterPin,
+      "That name and Master PIN do not match an account that still needs a password."
     );
-
-    if (user) {
-      user.role = requestedRole;
-      user.lastSeenAt = now;
-    } else {
-      user = {
-        id: this.makeId("usr"),
-        displayName,
-        role: requestedRole,
-        joinedAt: now,
-        lastSeenAt: now
-      };
-      family.users.push(user);
-    }
-
-    const token = this.createToken();
-    this.data.sessions[token] = { familyCode: family.code, userId: user.id, createdAt: now };
-    this.persist();
-
-    return {
-      session: { token, familyCode: family.code, user },
-      family
-    };
+    return this.setPassword(family, user!, input.password);
   }
 
   canApplyDirectly(family: FamilyTreeRecord, user: FamilyUser, action: ProposalAction): boolean {
@@ -600,8 +742,16 @@ export class FamilyStore {
     if (!target) {
       throw new StoreError("User not found.", 404);
     }
+    if (newRole === "master" && target.role !== "master" && !this.hasPassword(family, target.id)) {
+      throw new StoreError(
+        `${target.displayName} has no password yet. Send them a password link before making them a master.`,
+        400
+      );
+    }
     if (target.id === master.id && newRole !== "master") {
-      const otherMasters = family.users.filter((u) => u.role === "master" && u.id !== master.id);
+      const otherMasters = family.users.filter(
+        (u) => u.role === "master" && u.id !== master.id && this.hasPassword(family, u.id)
+      );
       if (otherMasters.length === 0) {
         throw new StoreError("At least one Kula Pramukh (Family Master) must remain.", 400);
       }
